@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.ice.CosmicAppletHomeAssistant</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>Home Assistant</name>
+  <summary>Control Home Assistant entities from the COSMIC panel</summary>
+  <summary xml:lang="de">Home-Assistant-Entitäten direkt im COSMIC-Panel steuern</summary>
+  <description>
+    <p>
+      A native panel applet for the COSMIC desktop environment that lets you browse,
+      search, pin favorites, and control Home Assistant entities such as lights,
+      switches, scenes, scripts, climate devices, covers, locks, and media players.
+    </p>
+  </description>
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <icon type="stock">io.github.ice.CosmicAppletHomeAssistant-symbolic</icon>
+  <launchable type="desktop-id">io.github.ice.CosmicAppletHomeAssistant.desktop</launchable>
+  <provides>
+    <id>com.system76.CosmicApplet</id>
+  </provides>
+  <content_rating type="oars-1.1" />
+</component>

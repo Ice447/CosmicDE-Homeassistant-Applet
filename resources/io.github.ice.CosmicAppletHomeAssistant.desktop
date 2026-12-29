@@ -1,0 +1,17 @@
+[Desktop Entry]
+Name=Home Assistant
+Name[de]=Home Assistant
+Comment=Monitor and control Home Assistant entities from the COSMIC panel
+Comment[de]=Home-Assistant-Entitäten direkt im COSMIC-Panel überwachen und steuern
+Type=Application
+Exec=cosmic-applet-homeassistant
+Terminal=false
+Categories=COSMIC;
+Keywords=COSMIC;Applet;HomeAssistant;SmartHome;IoT;Automation;
+Keywords[de]=COSMIC;Applet;HomeAssistant;SmartHome;Hausautomation;Lichter;Schalter;
+Icon=io.github.ice.CosmicAppletHomeAssistant-symbolic
+StartupNotify=false
+NoDisplay=true
+X-CosmicApplet=true
+X-CosmicHoverPopup=Auto
+X-OverflowPriority=10
