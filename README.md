@@ -31,47 +31,33 @@ Ein natives Panel-Applet für den **COSMIC Desktop** (Rust + `libcosmic`), mit d
 3. **Token erstellen** wählen, einen Namen vergeben (z. B. `COSMIC Applet`) und den angezeigten Token kopieren.
 4. Im Applet unter **Einstellungen** Server-URL (z. B. `http://homeassistant.local:8123`) und Token eintragen und **Speichern & Testen** klicken.
 
-## Bauen, Prüfen & Installieren
+## Bauen, Prüfen & als RPM installieren (Fedora)
+
+Die Installation erfolgt sauber über ein per `cargo-generate-rpm` erzeugtes RPM (`[package.metadata.generate-rpm]` in `Cargo.toml`), damit alle Dateien und Abhängigkeiten von `dnf` verwaltet und rückstandslos deinstalliert werden können:
 
 ```bash
 # Formatierung, Clippy und Unit-Tests prüfen
 just check
 
-# Release-Binary bauen
-just build-release
-
-# Direkt starten (Debug-Logs)
-just run
-
-# Lokal nach ~/.local installieren
-just install
-```
-
-Nach `just install` das Applet in **COSMIC Einstellungen → Desktop → Panel → Applets** hinzufügen (*Home Assistant*).
-
-### Deinstallieren
-
-```bash
-just uninstall
-```
-
-## RPM-Paket bauen & installieren (Fedora)
-
-Für eine saubere, von `dnf` verwaltete Installation (inkl. automatischer Abhängigkeitsauflösung per `ldd` und rückstandsloser Deinstallation) ist `cargo-generate-rpm` in `Cargo.toml` unter `[package.metadata.generate-rpm]` konfiguriert:
-
-```bash
-# Einmalig cargo-generate-rpm installieren
+# Einmalig cargo-generate-rpm installieren (falls noch nicht vorhanden)
 cargo install cargo-generate-rpm
 
 # Release-Binary und RPM bauen (Ausgabe unter target/generate-rpm/)
 just rpm
 
-# Paket installieren
-sudo dnf install target/generate-rpm/cosmic-applet-homeassistant-*.rpm
+# Paket per dnf installieren
+just install-rpm
+# bzw. direkt: sudo dnf install target/generate-rpm/cosmic-applet-homeassistant-*.rpm
 
 # Paket wieder sauber entfernen
-sudo dnf remove cosmic-applet-homeassistant
+just uninstall-rpm
+# bzw. direkt: sudo dnf remove cosmic-applet-homeassistant
+
+# Direkt starten (Debug-Logs, ohne Installation)
+just run
 ```
+
+Nach der Installation das Applet in **COSMIC Einstellungen → Desktop → Panel → Applets** hinzufügen (*Home Assistant*).
 
 ## Konfiguration & Dateien
 

@@ -28,7 +28,6 @@ rust-embed = "8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = "2"
@@ -40,6 +39,11 @@ strip = true
 
 [package.metadata.generate-rpm]
 auto-req = "builtin"
+post_uninstall_script = """
+if [ "$1" -eq 0 ]; then
+    rmdir /usr/share/doc/cosmic-applet-homeassistant /usr/share/licenses/cosmic-applet-homeassistant 2>/dev/null || :
+fi
+"""
 
 [package.metadata.generate-rpm.requires]
 hicolor-icon-theme = "*"
