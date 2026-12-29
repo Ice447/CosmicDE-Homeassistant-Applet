@@ -376,7 +376,7 @@ impl HomeAssistantApplet {
 
     fn view_panel_entity_button(&self, entity_id: &str) -> Element<'_, Message> {
         let entity = self.entities.iter().find(|e| e.entity_id == entity_id);
-        let (icon_name, tooltip, action, is_active) = if let Some(entity) = entity {
+        let (icon_name, tooltip, action, is_dimmed) = if let Some(entity) = entity {
             let icon_name = self.resolved_entity_icon(entity).to_owned();
             let tooltip = if entity.is_unavailable() {
                 format!("{}: {}", entity.friendly_name(), fl!("entity-unavailable"))
@@ -386,29 +386,31 @@ impl HomeAssistantApplet {
             let action = (!entity.is_unavailable())
                 .then(|| quick_action_for_entity(entity))
                 .flatten();
-            let is_active = entity.is_on() && !entity.is_unavailable();
-            (icon_name, tooltip, action, is_active)
+            let is_dimmed = entity.is_unavailable()
+                || (!entity.is_on()
+                    && !matches!(
+                        entity.domain(),
+                        EntityDomain::Scene | EntityDomain::Script | EntityDomain::Button
+                    ));
+            (icon_name, tooltip, action, is_dimmed)
         } else {
             let icon_name = self
                 .config
                 .entity_icon(entity_id)
                 .unwrap_or_else(|| EntityDomain::from_entity_id(entity_id).icon_name("unknown"))
                 .to_owned();
-            (icon_name, entity_id.to_owned(), None, false)
+            (icon_name, entity_id.to_owned(), None, true)
         };
 
         let suggested = self.core.applet.suggested_size(true);
         let handle = icons::icon_handle(&icon_name, suggested.0);
         let icon_widget = icon::icon(handle)
             .class(theme::Svg::Custom(Rc::new(move |t| {
-                let color = if is_active {
-                    t.cosmic().accent_color()
-                } else {
-                    t.cosmic().background(t.transparent).on
-                };
-                cosmic::iced::widget::svg::Style {
-                    color: Some(color.into()),
+                let mut color: cosmic::iced::Color = t.cosmic().background(t.transparent).on.into();
+                if is_dimmed {
+                    color.a *= 0.42;
                 }
+                cosmic::iced::widget::svg::Style { color: Some(color) }
             })))
             .width(Length::Fixed(suggested.0 as f32))
             .height(Length::Fixed(suggested.1 as f32));
