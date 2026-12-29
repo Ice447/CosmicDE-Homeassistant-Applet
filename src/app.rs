@@ -837,12 +837,13 @@ impl cosmic::Application for HomeAssistantApplet {
                 None,
             ));
 
-        let mut items: Vec<Element<'_, Message>> = vec![main_with_tooltip];
+        let mut items: Vec<Element<'_, Message>> = Vec::new();
         if !self.config.panel_buttons_collapsed {
             for entity_id in &self.config.panel_entities {
                 items.push(self.view_panel_entity_button(entity_id));
             }
         }
+        items.push(main_with_tooltip);
 
         let spacing = if items.len() > 1 {
             self.core.applet.spacing as f32

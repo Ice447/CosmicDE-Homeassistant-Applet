@@ -59,9 +59,9 @@ fn view_header(app: &HomeAssistantApplet, gap: u16) -> Element<'_, Message> {
     } else {
         if !app.show_settings && !app.config.panel_entities.is_empty() {
             let collapse_icon = if app.config.panel_buttons_collapsed {
-                "pan-end-symbolic"
-            } else {
                 "pan-start-symbolic"
+            } else {
+                "pan-end-symbolic"
             };
             actions = actions.push(
                 button::icon(icon::from_name(collapse_icon).size(16))
