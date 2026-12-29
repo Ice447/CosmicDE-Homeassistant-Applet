@@ -2,6 +2,7 @@ mod app;
 mod config;
 mod ha;
 mod i18n;
+mod icons;
 mod ui;
 
 use tracing_subscriber::EnvFilter;

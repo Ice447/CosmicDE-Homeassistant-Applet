@@ -17,10 +17,8 @@ use crate::fl;
 use crate::ha::{
     EntityAction, EntityDomain, EntityState, HaClient, normalize_base_url, quick_action_for_entity,
 };
-use crate::ui;
+use crate::{icons, ui};
 
-const SYMBOLIC_ICON: &[u8] =
-    include_bytes!("../resources/icons/io.github.ice.CosmicAppletHomeAssistant-symbolic.svg");
 const MUTATION_GRACE_PERIOD: Duration = Duration::from_secs(3);
 const CONFIRM_DELAY: Duration = Duration::from_millis(800);
 
@@ -129,11 +127,9 @@ impl HomeAssistantApplet {
 
     pub fn main_icon_handle(&self) -> icon::Handle {
         if self.config.custom_main_icon.is_empty() {
-            icon::from_svg_bytes(SYMBOLIC_ICON).symbolic(true)
+            icon::from_svg_bytes(icons::HOME_ASSISTANT_SYMBOLIC).symbolic(true)
         } else {
-            icon::from_name(self.config.custom_main_icon.clone())
-                .symbolic(true)
-                .into()
+            icons::icon_handle(&self.config.custom_main_icon, 24)
         }
     }
 
@@ -402,8 +398,8 @@ impl HomeAssistantApplet {
         };
 
         let suggested = self.core.applet.suggested_size(true);
-        let handle = icon::from_name(icon_name).symbolic(true).size(suggested.0);
-        let icon_widget = icon::icon(handle.into())
+        let handle = icons::icon_handle(&icon_name, suggested.0);
+        let icon_widget = icon::icon(handle)
             .class(theme::Svg::Custom(Rc::new(move |t| {
                 let color = if is_active {
                     t.cosmic().accent_color()

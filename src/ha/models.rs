@@ -82,13 +82,13 @@ impl EntityDomain {
         match self {
             Self::Light => {
                 if state == "on" {
-                    "display-brightness-high-symbolic"
+                    "builtin:bulb"
                 } else {
-                    "display-brightness-off-symbolic"
+                    "builtin:bulb-off"
                 }
             }
             Self::Switch | Self::InputBoolean => "system-shutdown-symbolic",
-            Self::Fan => "weather-windy-symbolic",
+            Self::Fan => "builtin:fan",
             Self::Climate => "weather-clear-symbolic",
             Self::Cover => {
                 if matches!(state, "open" | "opening") {

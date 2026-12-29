@@ -7,7 +7,7 @@ use cosmic::widget::{
 };
 
 use crate::app::{HomeAssistantApplet, IconPickerTarget, Message};
-use crate::fl;
+use crate::{fl, icons};
 
 pub const PRESET_ICONS: &[&str] = &[
     "display-brightness-high-symbolic",
@@ -121,7 +121,7 @@ pub fn view_icon_picker<'a>(
                         .unwrap_or("emblem-system-symbolic")
                 });
                 (
-                    icon::from_name(resolved).symbolic(true).size(24).into(),
+                    icons::icon_handle(resolved, 24),
                     friendly_name.clone(),
                     custom,
                 )
@@ -139,11 +139,12 @@ pub fn view_icon_picker<'a>(
             .push(button::standard(fl!("icon-picker-reset")).on_press(Message::ResetIcon));
     }
 
-    let preset_buttons: Vec<Element<'a, Message>> = PRESET_ICONS
+    let preset_buttons: Vec<Element<'a, Message>> = icons::SMART_HOME_PRESETS
         .iter()
+        .chain(PRESET_ICONS.iter())
         .map(|&name| {
             let is_selected = current_custom == Some(name);
-            let mut btn = button::icon(icon::from_name(name).size(20)).padding(spacing.space_xxs);
+            let mut btn = button::icon(icons::icon_handle(name, 20)).padding(spacing.space_xxs);
             if is_selected {
                 btn = btn.selected(true);
             }

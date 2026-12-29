@@ -13,6 +13,7 @@ use crate::fl;
 use crate::ha::{
     EntityAction, EntityDomain, EntityState, filter_and_sort_entities, quick_action_for_entity,
 };
+use crate::icons;
 use crate::ui::{icon_picker, settings};
 
 pub fn view_popup(app: &HomeAssistantApplet) -> Element<'_, Message> {
@@ -249,9 +250,11 @@ fn view_entity_row<'a>(
     };
 
     let domain_icon: Element<'a, Message> = if app.config.click_row_to_trigger {
-        icon::from_name(entity_icon_name).size(16).into()
+        icon::icon(icons::icon_handle(entity_icon_name, 16))
+            .size(16)
+            .into()
     } else {
-        button::icon(icon::from_name(entity_icon_name).size(16))
+        button::icon(icons::icon_handle(entity_icon_name, 16))
             .on_press(Message::OpenIconPicker(icon_picker_target.clone()))
             .into()
     };
