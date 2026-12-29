@@ -3,7 +3,6 @@ tooltip-unconfigured = Home Assistant (nicht konfiguriert)
 tooltip-connecting = Home Assistant (verbinde…)
 tooltip-connected = Home Assistant
 tooltip-error = Home Assistant (Fehler)
-tooltip-right-click-menu = Rechtsklick öffnet das Menü
 
 status-unconfigured = Nicht konfiguriert
 status-connecting = Verbinde…
@@ -53,11 +52,11 @@ panel-buttons-expand = Panel-Buttons ausklappen
 
 settings-title = Verbindungseinstellungen
 settings-behavior-title = Panel- & Klick-Verhalten
-settings-primary-click-label = Linksklick auf Haupt-Icon
-settings-primary-click-popup = Menü öffnen
-settings-primary-click-shortcut = Entität auslösen
-settings-primary-click-collapse = Buttons einklappen
-settings-primary-click-hint = Bei angepasstem Linksklick öffnet Rechtsklick oder Mittelklick das Menü.
+settings-secondary-click-label = Rechtsklick auf Haupt-Icon
+settings-secondary-click-none = Keine Aktion
+settings-secondary-click-shortcut = Entität auslösen
+settings-secondary-click-collapse = Buttons einklappen
+settings-secondary-click-hint = Linksklick auf das Haupt-Icon öffnet immer das Menü; Rechtsklick oder Mittelklick führt diese Aktion aus.
 settings-shortcut-entity-label = Shortcut-Entität (ID)
 settings-shortcut-entity-placeholder = z. B. light.desk oder scene.evening
 settings-click-row-label = Linksklick auf Entität löst aus

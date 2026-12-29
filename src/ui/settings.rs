@@ -7,7 +7,7 @@ use cosmic::widget::{
 };
 
 use crate::app::{HomeAssistantApplet, Message};
-use crate::config::PrimaryClickAction;
+use crate::config::SecondaryClickAction;
 use crate::fl;
 
 pub fn view_settings(app: &HomeAssistantApplet) -> Element<'_, Message> {
@@ -58,20 +58,22 @@ pub fn view_settings(app: &HomeAssistantApplet) -> Element<'_, Message> {
         )
         .push(toggler(app.draft_accept_invalid_certs).on_toggle(Message::DraftAcceptInvalidCerts));
 
-    let primary_click_buttons: Vec<Element<'_, Message>> = PrimaryClickAction::ALL
+    let secondary_click_buttons: Vec<Element<'_, Message>> = SecondaryClickAction::ALL
         .into_iter()
         .map(|action| {
             let label = match action {
-                PrimaryClickAction::OpenPopup => fl!("settings-primary-click-popup"),
-                PrimaryClickAction::ShortcutEntity => fl!("settings-primary-click-shortcut"),
-                PrimaryClickAction::TogglePanelButtons => fl!("settings-primary-click-collapse"),
+                SecondaryClickAction::None => fl!("settings-secondary-click-none"),
+                SecondaryClickAction::ShortcutEntity => fl!("settings-secondary-click-shortcut"),
+                SecondaryClickAction::TogglePanelButtons => {
+                    fl!("settings-secondary-click-collapse")
+                }
             };
-            let btn = if app.draft_primary_click_action == action {
+            let btn = if app.draft_secondary_click_action == action {
                 button::suggested(label)
             } else {
                 button::standard(label)
             };
-            btn.on_press(Message::DraftPrimaryClickAction(action))
+            btn.on_press(Message::DraftSecondaryClickAction(action))
                 .into()
         })
         .collect();
@@ -80,24 +82,24 @@ pub fn view_settings(app: &HomeAssistantApplet) -> Element<'_, Message> {
         .spacing(spacing.space_xs)
         .width(Length::Fill)
         .push(text::heading(fl!("settings-behavior-title")))
-        .push(text::caption_heading(fl!("settings-primary-click-label")))
+        .push(text::caption_heading(fl!("settings-secondary-click-label")))
         .push(
-            flex_row(primary_click_buttons)
+            flex_row(secondary_click_buttons)
                 .column_spacing(spacing.space_xxs)
                 .row_spacing(spacing.space_xxs),
         )
-        .push(text::caption(fl!("settings-primary-click-hint")));
+        .push(text::caption(fl!("settings-secondary-click-hint")));
 
-    if app.draft_primary_click_action == PrimaryClickAction::ShortcutEntity {
+    if app.draft_secondary_click_action == SecondaryClickAction::ShortcutEntity {
         let mut shortcut_col = Column::new()
             .spacing(spacing.space_xxxs)
             .push(text::caption_heading(fl!("settings-shortcut-entity-label")))
             .push(
                 text_input(
                     fl!("settings-shortcut-entity-placeholder"),
-                    &app.draft_left_click_entity,
+                    &app.draft_shortcut_entity,
                 )
-                .on_input(Message::DraftLeftClickEntity)
+                .on_input(Message::DraftShortcutEntity)
                 .width(Length::Fill),
             );
 
@@ -124,7 +126,7 @@ pub fn view_settings(app: &HomeAssistantApplet) -> Element<'_, Message> {
                     .map(|e| e.friendly_name().to_owned())
                     .unwrap_or_else(|| id.clone());
                 button::standard(name)
-                    .on_press(Message::DraftLeftClickEntity(id.clone()))
+                    .on_press(Message::DraftShortcutEntity(id.clone()))
                     .into()
             })
             .collect();

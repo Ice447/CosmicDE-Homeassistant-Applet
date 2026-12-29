@@ -10,7 +10,7 @@ use cosmic::widget::{icon, mouse_area};
 use cosmic::{Element, applet};
 
 use crate::config::{
-    self, AppConfig, EntityFilter, MAX_REFRESH_SECS, MIN_REFRESH_SECS, PrimaryClickAction,
+    self, AppConfig, EntityFilter, MAX_REFRESH_SECS, MIN_REFRESH_SECS, SecondaryClickAction,
 };
 use crate::fl;
 use crate::ha::{
@@ -51,8 +51,8 @@ pub struct HomeAssistantApplet {
     pub draft_token_hidden: bool,
     pub draft_refresh_secs: String,
     pub draft_accept_invalid_certs: bool,
-    pub draft_primary_click_action: PrimaryClickAction,
-    pub draft_left_click_entity: String,
+    pub draft_secondary_click_action: SecondaryClickAction,
+    pub draft_shortcut_entity: String,
     pub draft_click_row_to_trigger: bool,
     pub settings_feedback: Option<Result<String, String>>,
     pub is_testing: bool,
@@ -62,7 +62,7 @@ pub struct HomeAssistantApplet {
 pub enum Message {
     PopupClosed(Id),
     TogglePopup,
-    MainIconPrimaryClick,
+    MainIconSecondaryClick,
     Surface(cosmic::surface::Action<Message>),
     ConfigChanged(AppConfig),
     RefreshStates,
@@ -93,8 +93,8 @@ pub enum Message {
     ToggleTokenVisibility,
     DraftRefreshChanged(String),
     DraftAcceptInvalidCerts(bool),
-    DraftPrimaryClickAction(PrimaryClickAction),
-    DraftLeftClickEntity(String),
+    DraftSecondaryClickAction(SecondaryClickAction),
+    DraftShortcutEntity(String),
     DraftClickRowToTrigger(bool),
     SaveAndTestSettings,
     SettingsTestCompleted(Result<Vec<EntityState>, String>),
@@ -114,8 +114,8 @@ impl HomeAssistantApplet {
         self.draft_token = self.token.clone();
         self.draft_refresh_secs = self.config.clamped_refresh_secs().to_string();
         self.draft_accept_invalid_certs = self.config.accept_invalid_certs;
-        self.draft_primary_click_action = self.config.primary_click_action;
-        self.draft_left_click_entity = self.config.left_click_entity.clone();
+        self.draft_secondary_click_action = self.config.secondary_click_action;
+        self.draft_shortcut_entity = self.config.shortcut_entity.clone();
         self.draft_click_row_to_trigger = self.config.click_row_to_trigger;
         self.draft_token_hidden = true;
         self.settings_feedback = None;
@@ -322,17 +322,11 @@ impl HomeAssistantApplet {
     }
 
     fn tooltip_text(&self) -> String {
-        let base = match &self.status {
+        match &self.status {
             ConnectionStatus::Unconfigured => fl!("tooltip-unconfigured"),
             ConnectionStatus::Connecting => fl!("tooltip-connecting"),
             ConnectionStatus::Connected => fl!("tooltip-connected"),
             ConnectionStatus::Error(_) => fl!("tooltip-error"),
-        };
-
-        if self.config.primary_click_action == PrimaryClickAction::OpenPopup {
-            base
-        } else {
-            format!("{base} — {}", fl!("tooltip-right-click-menu"))
         }
     }
 
@@ -402,8 +396,8 @@ impl cosmic::Application for HomeAssistantApplet {
             draft_token_hidden: true,
             draft_refresh_secs: config.clamped_refresh_secs().to_string(),
             draft_accept_invalid_certs: config.accept_invalid_certs,
-            draft_primary_click_action: config.primary_click_action,
-            draft_left_click_entity: config.left_click_entity.clone(),
+            draft_secondary_click_action: config.secondary_click_action,
+            draft_shortcut_entity: config.shortcut_entity.clone(),
             draft_click_row_to_trigger: config.click_row_to_trigger,
             config,
             token,
@@ -464,29 +458,24 @@ impl cosmic::Application for HomeAssistantApplet {
                     self.popup, None,
                 )));
             }
-            Message::MainIconPrimaryClick => match self.config.primary_click_action {
-                PrimaryClickAction::OpenPopup => {
-                    return cosmic::task::message(cosmic::Action::Surface(
-                        Self::toggle_popup_action(self.popup, None),
-                    ));
-                }
-                PrimaryClickAction::TogglePanelButtons => {
+            Message::MainIconSecondaryClick => match self.config.secondary_click_action {
+                SecondaryClickAction::None => {}
+                SecondaryClickAction::TogglePanelButtons => {
                     self.config.panel_buttons_collapsed = !self.config.panel_buttons_collapsed;
                     self.save_config();
                 }
-                PrimaryClickAction::ShortcutEntity => {
-                    let target_id = self.config.left_click_entity.trim().to_owned();
-                    if target_id.is_empty() {
-                        return cosmic::task::message(cosmic::Action::Surface(
-                            Self::toggle_popup_action(self.popup, None),
-                        ));
-                    }
-                    if let Some(entity) = self.entities.iter().find(|e| e.entity_id == target_id) {
-                        if let Some(action) = quick_action_for_entity(entity) {
-                            return self.call_action_task(action);
+                SecondaryClickAction::ShortcutEntity => {
+                    let target_id = self.config.shortcut_entity.trim().to_owned();
+                    if !target_id.is_empty() {
+                        if let Some(entity) =
+                            self.entities.iter().find(|e| e.entity_id == target_id)
+                        {
+                            if let Some(action) = quick_action_for_entity(entity) {
+                                return self.call_action_task(action);
+                            }
+                        } else {
+                            return self.call_action_task(EntityAction::Trigger(target_id));
                         }
-                    } else {
-                        return self.call_action_task(EntityAction::Trigger(target_id));
                     }
                 }
             },
@@ -614,12 +603,12 @@ impl cosmic::Application for HomeAssistantApplet {
                 self.draft_accept_invalid_certs = accept;
                 self.settings_feedback = None;
             }
-            Message::DraftPrimaryClickAction(action) => {
-                self.draft_primary_click_action = action;
+            Message::DraftSecondaryClickAction(action) => {
+                self.draft_secondary_click_action = action;
                 self.settings_feedback = None;
             }
-            Message::DraftLeftClickEntity(entity_id) => {
-                self.draft_left_click_entity = entity_id;
+            Message::DraftShortcutEntity(entity_id) => {
+                self.draft_shortcut_entity = entity_id;
                 self.settings_feedback = None;
             }
             Message::DraftClickRowToTrigger(enabled) => {
@@ -662,8 +651,8 @@ impl cosmic::Application for HomeAssistantApplet {
                 self.config.base_url = normalized_url.clone();
                 self.config.refresh_interval_secs = refresh_secs;
                 self.config.accept_invalid_certs = accept_invalid;
-                self.config.primary_click_action = self.draft_primary_click_action;
-                self.config.left_click_entity = self.draft_left_click_entity.trim().to_owned();
+                self.config.secondary_click_action = self.draft_secondary_click_action;
+                self.config.shortcut_entity = self.draft_shortcut_entity.trim().to_owned();
                 self.config.click_row_to_trigger = self.draft_click_row_to_trigger;
                 self.token = trimmed_token.clone();
                 self.save_config();
@@ -723,38 +712,29 @@ impl cosmic::Application for HomeAssistantApplet {
     fn view(&self) -> Element<'_, Message> {
         let have_popup = self.popup;
         let icon_handle = icon::from_svg_bytes(SYMBOLIC_ICON).symbolic(true);
-        let main_btn: Element<'_, Message> =
-            if self.config.primary_click_action == PrimaryClickAction::OpenPopup {
-                self.core
-                    .applet
-                    .icon_button_from_handle(icon_handle)
-                    .on_press_with_rectangle(move |offset, bounds| {
-                        Message::Surface(Self::toggle_popup_action(
-                            have_popup,
-                            Some(Rectangle {
-                                x: bounds.x - offset.x,
-                                y: bounds.y - offset.y,
-                                width: bounds.width,
-                                height: bounds.height,
-                            }),
-                        ))
-                    })
-                    .into()
-            } else {
-                let btn = self
-                    .core
-                    .applet
-                    .icon_button_from_handle(icon_handle)
-                    .on_press(Message::MainIconPrimaryClick);
-                mouse_area(btn)
-                    .on_right_press(Message::TogglePopup)
-                    .on_middle_press(Message::TogglePopup)
-                    .into()
-            };
+        let main_btn = self
+            .core
+            .applet
+            .icon_button_from_handle(icon_handle)
+            .on_press_with_rectangle(move |offset, bounds| {
+                Message::Surface(Self::toggle_popup_action(
+                    have_popup,
+                    Some(Rectangle {
+                        x: bounds.x - offset.x,
+                        y: bounds.y - offset.y,
+                        width: bounds.width,
+                        height: bounds.height,
+                    }),
+                ))
+            });
+
+        let main_interactive = mouse_area(main_btn)
+            .on_right_press(Message::MainIconSecondaryClick)
+            .on_middle_press(Message::MainIconSecondaryClick);
 
         let main_with_tooltip: Element<'_, Message> =
             Element::from(self.core.applet.applet_tooltip::<Message>(
-                main_btn,
+                main_interactive,
                 self.tooltip_text(),
                 self.popup.is_some(),
                 Message::Surface,
@@ -768,17 +748,19 @@ impl cosmic::Application for HomeAssistantApplet {
             }
         }
 
-        if items.len() == 1 {
-            return items.pop().unwrap();
-        }
+        let spacing = if items.len() > 1 {
+            self.core.applet.spacing as f32
+        } else {
+            0.0
+        };
 
         let bar: Element<'_, Message> = if self.core.applet.is_horizontal() {
             applet::row::Row::with_children(items)
-                .spacing(self.core.applet.spacing as f32)
+                .spacing(spacing)
                 .into()
         } else {
             applet::column::Column::with_children(items)
-                .spacing(self.core.applet.spacing as f32)
+                .spacing(spacing)
                 .into()
         };
 

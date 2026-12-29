@@ -38,19 +38,15 @@ impl EntityFilter {
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum PrimaryClickAction {
-    #[default]
-    OpenPopup,
+pub enum SecondaryClickAction {
+    None,
     ShortcutEntity,
+    #[default]
     TogglePanelButtons,
 }
 
-impl PrimaryClickAction {
-    pub const ALL: [Self; 3] = [
-        Self::OpenPopup,
-        Self::ShortcutEntity,
-        Self::TogglePanelButtons,
-    ];
+impl SecondaryClickAction {
+    pub const ALL: [Self; 3] = [Self::None, Self::ShortcutEntity, Self::TogglePanelButtons];
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, CosmicConfigEntry)]
@@ -60,8 +56,8 @@ pub struct AppConfig {
     pub favorites: Vec<String>,
     pub panel_entities: Vec<String>,
     pub panel_buttons_collapsed: bool,
-    pub primary_click_action: PrimaryClickAction,
-    pub left_click_entity: String,
+    pub secondary_click_action: SecondaryClickAction,
+    pub shortcut_entity: String,
     pub click_row_to_trigger: bool,
     pub active_filter: EntityFilter,
     pub refresh_interval_secs: u64,
@@ -75,8 +71,8 @@ impl Default for AppConfig {
             favorites: Vec::new(),
             panel_entities: Vec::new(),
             panel_buttons_collapsed: false,
-            primary_click_action: PrimaryClickAction::OpenPopup,
-            left_click_entity: String::new(),
+            secondary_click_action: SecondaryClickAction::TogglePanelButtons,
+            shortcut_entity: String::new(),
             click_row_to_trigger: false,
             active_filter: EntityFilter::All,
             refresh_interval_secs: DEFAULT_REFRESH_SECS,
@@ -223,7 +219,10 @@ mod tests {
     #[test]
     fn toggle_panel_entity_adds_and_removes() {
         let mut cfg = AppConfig::default();
-        assert_eq!(cfg.primary_click_action, PrimaryClickAction::OpenPopup);
+        assert_eq!(
+            cfg.secondary_click_action,
+            SecondaryClickAction::TogglePanelButtons
+        );
         assert!(!cfg.is_panel_entity("scene.movie"));
 
         assert!(cfg.toggle_panel_entity("scene.movie"));
