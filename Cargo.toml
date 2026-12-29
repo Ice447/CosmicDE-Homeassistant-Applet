@@ -11,7 +11,7 @@ categories = ["gui", "network-programming"]
 dirs = "7"
 i18n-embed = { version = "0.16", features = ["fluent-system", "desktop-requester"] }
 i18n-embed-fl = "0.10"
-libcosmic = { git = "https://github.com/pop-os/libcosmic.git", rev = "a5384bcb2d12bd392304f62f4f6c71934451aec8", default-features = false, features = [
+libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = [
     "applet",
     "applet-token",
     "dbus-config",
