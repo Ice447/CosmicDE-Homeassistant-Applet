@@ -15,6 +15,7 @@ Ein natives Panel-Applet für den **COSMIC Desktop** (Rust + `libcosmic`), mit d
   - `media_player`: Wiedergabe / Pause
   - `sensor`, `binary_sensor`: Kompakte Statusanzeige
 - **Favoriten, Suche & Filter**: Favoriten mit Stern anheften, Suche nach Name oder `entity_id`, Filter für Favoriten, Alle, Lichter, Schalter, Klima und Szenen.
+- **Dynamische Panel-Buttons & Icon-Anpassung**: Steuerbare Entitäten per Pin als eigene Icon-Buttons ins Panel heften, per Rechtsklick auf das Haupt-Icon einklappen und über den integrierten Icon-Picker (Haupt-Icon & jede Entität) eigene symbolische Icons wählen.
 - **Sichere Token-Speicherung**: Der Long-Lived Access Token wird getrennt von der `cosmic-config` (RON) in `~/.config/cosmic/io.github.ice.CosmicAppletHomeAssistant/token` mit Dateirechten `0600` gespeichert (oder aus der Umgebungsvariable `HOMEASSISTANT_TOKEN` gelesen).
 - **Automatisches Polling**: Konfigurierbares Aktualisierungsintervall (5–3600 Sekunden).
 

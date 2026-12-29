@@ -1,13 +1,14 @@
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use cosmic::app::{Core, Task};
 use cosmic::cosmic_config::Config;
 use cosmic::iced::window::Id;
-use cosmic::iced::{Rectangle, Subscription, time};
+use cosmic::iced::{Length, Rectangle, Subscription, time};
 use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::widget::{icon, mouse_area};
-use cosmic::{Element, applet};
+use cosmic::{Element, applet, theme};
 
 use crate::config::{
     self, AppConfig, EntityFilter, MAX_REFRESH_SECS, MIN_REFRESH_SECS, SecondaryClickAction,
@@ -31,6 +32,15 @@ pub enum ConnectionStatus {
     Error(String),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum IconPickerTarget {
+    MainApplet,
+    Entity {
+        entity_id: String,
+        friendly_name: String,
+    },
+}
+
 pub struct HomeAssistantApplet {
     pub core: Core,
     pub popup: Option<Id>,
@@ -46,6 +56,8 @@ pub struct HomeAssistantApplet {
     pub brightness_drafts: HashMap<String, u8>,
     pub search_query: String,
     pub show_settings: bool,
+    pub icon_picker: Option<IconPickerTarget>,
+    pub draft_icon_input: String,
     pub draft_url: String,
     pub draft_token: String,
     pub draft_token_hidden: bool,
@@ -88,6 +100,12 @@ pub enum Message {
     SetFilter(EntityFilter),
     SearchChanged(String),
     ToggleSettings,
+    OpenIconPicker(IconPickerTarget),
+    CloseIconPicker,
+    SelectIcon(String),
+    ResetIcon,
+    DraftIconInputChanged(String),
+    ApplyCustomIcon,
     DraftUrlChanged(String),
     DraftTokenChanged(String),
     ToggleTokenVisibility,
@@ -107,6 +125,36 @@ impl HomeAssistantApplet {
 
     pub fn view_popup(&self) -> Element<'_, Message> {
         ui::popup::view_popup(self)
+    }
+
+    pub fn main_icon_handle(&self) -> icon::Handle {
+        if self.config.custom_main_icon.is_empty() {
+            icon::from_svg_bytes(SYMBOLIC_ICON).symbolic(true)
+        } else {
+            icon::from_name(self.config.custom_main_icon.clone())
+                .symbolic(true)
+                .into()
+        }
+    }
+
+    pub fn resolved_entity_icon<'a>(&'a self, entity: &'a EntityState) -> &'a str {
+        self.config
+            .entity_icon(&entity.entity_id)
+            .unwrap_or_else(|| entity.domain().icon_name(&entity.state))
+    }
+
+    fn apply_icon_to_target(&mut self, icon_name: &str) {
+        let Some(target) = &self.icon_picker else {
+            return;
+        };
+        match target {
+            IconPickerTarget::MainApplet => self.config.set_main_icon(icon_name),
+            IconPickerTarget::Entity { entity_id, .. } => {
+                self.config.set_entity_icon(entity_id, icon_name);
+            }
+        }
+        self.draft_icon_input = icon_name.trim().to_owned();
+        self.save_config();
     }
 
     fn sync_drafts_from_config(&mut self) {
@@ -332,8 +380,8 @@ impl HomeAssistantApplet {
 
     fn view_panel_entity_button(&self, entity_id: &str) -> Element<'_, Message> {
         let entity = self.entities.iter().find(|e| e.entity_id == entity_id);
-        let (icon_name, tooltip, action) = if let Some(entity) = entity {
-            let icon_name = entity.domain().icon_name(&entity.state);
+        let (icon_name, tooltip, action, is_active) = if let Some(entity) = entity {
+            let icon_name = self.resolved_entity_icon(entity).to_owned();
             let tooltip = if entity.is_unavailable() {
                 format!("{}: {}", entity.friendly_name(), fl!("entity-unavailable"))
             } else {
@@ -342,16 +390,34 @@ impl HomeAssistantApplet {
             let action = (!entity.is_unavailable())
                 .then(|| quick_action_for_entity(entity))
                 .flatten();
-            (icon_name, tooltip, action)
+            let is_active = entity.is_on() && !entity.is_unavailable();
+            (icon_name, tooltip, action, is_active)
         } else {
-            (
-                EntityDomain::from_entity_id(entity_id).icon_name("unknown"),
-                entity_id.to_owned(),
-                None,
-            )
+            let icon_name = self
+                .config
+                .entity_icon(entity_id)
+                .unwrap_or_else(|| EntityDomain::from_entity_id(entity_id).icon_name("unknown"))
+                .to_owned();
+            (icon_name, entity_id.to_owned(), None, false)
         };
 
-        let mut btn = self.core.applet.icon_button(icon_name);
+        let suggested = self.core.applet.suggested_size(true);
+        let handle = icon::from_name(icon_name).symbolic(true).size(suggested.0);
+        let icon_widget = icon::icon(handle.into())
+            .class(theme::Svg::Custom(Rc::new(move |t| {
+                let color = if is_active {
+                    t.cosmic().accent_color()
+                } else {
+                    t.cosmic().background(t.transparent).on
+                };
+                cosmic::iced::widget::svg::Style {
+                    color: Some(color.into()),
+                }
+            })))
+            .width(Length::Fixed(suggested.0 as f32))
+            .height(Length::Fixed(suggested.1 as f32));
+
+        let mut btn = self.core.applet.button_from_element(icon_widget, true);
         if let Some(action) = action {
             btn = btn.on_press(Message::TriggerAction(action));
         }
@@ -414,6 +480,8 @@ impl cosmic::Application for HomeAssistantApplet {
             brightness_drafts: HashMap::new(),
             search_query: String::new(),
             show_settings: !configured,
+            icon_picker: None,
+            draft_icon_input: String::new(),
             settings_feedback: None,
             is_testing: false,
         };
@@ -576,6 +644,7 @@ impl cosmic::Application for HomeAssistantApplet {
                 self.search_query = query;
             }
             Message::ToggleSettings => {
+                self.icon_picker = None;
                 if self.show_settings {
                     self.show_settings = false;
                     self.settings_feedback = None;
@@ -583,6 +652,35 @@ impl cosmic::Application for HomeAssistantApplet {
                     self.sync_drafts_from_config();
                     self.show_settings = true;
                 }
+            }
+            Message::OpenIconPicker(target) => {
+                self.show_settings = false;
+                self.draft_icon_input = match &target {
+                    IconPickerTarget::MainApplet => self.config.custom_main_icon.clone(),
+                    IconPickerTarget::Entity { entity_id, .. } => self
+                        .config
+                        .entity_icon(entity_id)
+                        .unwrap_or_default()
+                        .to_owned(),
+                };
+                self.icon_picker = Some(target);
+            }
+            Message::CloseIconPicker => {
+                self.icon_picker = None;
+                self.draft_icon_input.clear();
+            }
+            Message::SelectIcon(name) => {
+                self.apply_icon_to_target(&name);
+            }
+            Message::ResetIcon => {
+                self.apply_icon_to_target("");
+            }
+            Message::DraftIconInputChanged(val) => {
+                self.draft_icon_input = val;
+            }
+            Message::ApplyCustomIcon => {
+                let input = self.draft_icon_input.clone();
+                self.apply_icon_to_target(&input);
             }
             Message::DraftUrlChanged(url) => {
                 self.draft_url = url;
@@ -711,7 +809,7 @@ impl cosmic::Application for HomeAssistantApplet {
 
     fn view(&self) -> Element<'_, Message> {
         let have_popup = self.popup;
-        let icon_handle = icon::from_svg_bytes(SYMBOLIC_ICON).symbolic(true);
+        let icon_handle = self.main_icon_handle();
         let main_btn = self
             .core
             .applet

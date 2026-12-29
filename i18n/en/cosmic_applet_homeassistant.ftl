@@ -50,6 +50,14 @@ entity-panel-unpin = Remove button from panel
 panel-buttons-collapse = Collapse panel buttons
 panel-buttons-expand = Expand panel buttons
 
+icon-picker-title = Customize Icons
+icon-picker-main-target = Main Icon
+icon-picker-custom-label = Custom symbolic icon name
+icon-picker-custom-placeholder = e.g. user-home-symbolic
+icon-picker-apply = Apply
+icon-picker-reset = Reset to default
+icon-picker-hint = Tip: Right-click any entity in the list to customize its icon.
+
 settings-title = Connection Settings
 settings-behavior-title = Panel & Click Behavior
 settings-secondary-click-label = Right-click on main icon

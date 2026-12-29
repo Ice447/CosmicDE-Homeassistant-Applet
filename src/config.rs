@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
@@ -59,6 +60,8 @@ pub struct AppConfig {
     pub secondary_click_action: SecondaryClickAction,
     pub shortcut_entity: String,
     pub click_row_to_trigger: bool,
+    pub custom_main_icon: String,
+    pub entity_icons: BTreeMap<String, String>,
     pub active_filter: EntityFilter,
     pub refresh_interval_secs: u64,
     pub accept_invalid_certs: bool,
@@ -74,6 +77,8 @@ impl Default for AppConfig {
             secondary_click_action: SecondaryClickAction::TogglePanelButtons,
             shortcut_entity: String::new(),
             click_row_to_trigger: false,
+            custom_main_icon: String::new(),
+            entity_icons: BTreeMap::new(),
             active_filter: EntityFilter::All,
             refresh_interval_secs: DEFAULT_REFRESH_SECS,
             accept_invalid_certs: false,
@@ -132,6 +137,27 @@ impl AppConfig {
     }
 
     /// Toggles `entity_id` as a dynamic panel button. Returns `true` if pinned.
+    pub fn entity_icon(&self, entity_id: &str) -> Option<&str> {
+        self.entity_icons
+            .get(entity_id)
+            .map(String::as_str)
+            .filter(|name| !name.is_empty())
+    }
+
+    pub fn set_entity_icon(&mut self, entity_id: &str, icon_name: &str) {
+        let trimmed = icon_name.trim();
+        if trimmed.is_empty() {
+            self.entity_icons.remove(entity_id);
+        } else {
+            self.entity_icons
+                .insert(entity_id.to_owned(), trimmed.to_owned());
+        }
+    }
+
+    pub fn set_main_icon(&mut self, icon_name: &str) {
+        self.custom_main_icon = icon_name.trim().to_owned();
+    }
+
     pub fn toggle_panel_entity(&mut self, entity_id: &str) -> bool {
         if let Some(pos) = self.panel_entities.iter().position(|id| id == entity_id) {
             self.panel_entities.remove(pos);
@@ -230,6 +256,21 @@ mod tests {
 
         assert!(!cfg.toggle_panel_entity("scene.movie"));
         assert!(!cfg.is_panel_entity("scene.movie"));
+    }
+
+    #[test]
+    fn custom_icons_set_and_reset() {
+        let mut cfg = AppConfig::default();
+        assert_eq!(cfg.entity_icon("light.desk"), None);
+        cfg.set_entity_icon("light.desk", "  night-light-symbolic  ");
+        assert_eq!(cfg.entity_icon("light.desk"), Some("night-light-symbolic"));
+        cfg.set_entity_icon("light.desk", "   ");
+        assert_eq!(cfg.entity_icon("light.desk"), None);
+
+        cfg.set_main_icon("  user-home-symbolic ");
+        assert_eq!(cfg.custom_main_icon, "user-home-symbolic");
+        cfg.set_main_icon("");
+        assert!(cfg.custom_main_icon.is_empty());
     }
 
     #[test]

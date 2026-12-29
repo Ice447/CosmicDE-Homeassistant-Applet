@@ -7,13 +7,13 @@ use cosmic::widget::{
     text_input, toggler,
 };
 
-use crate::app::{ConnectionStatus, HomeAssistantApplet, Message};
+use crate::app::{ConnectionStatus, HomeAssistantApplet, IconPickerTarget, Message};
 use crate::config::EntityFilter;
 use crate::fl;
 use crate::ha::{
     EntityAction, EntityDomain, EntityState, filter_and_sort_entities, quick_action_for_entity,
 };
-use crate::ui::settings;
+use crate::ui::{icon_picker, settings};
 
 pub fn view_popup(app: &HomeAssistantApplet) -> Element<'_, Message> {
     let spacing = theme::active().cosmic().spacing;
@@ -23,7 +23,9 @@ pub fn view_popup(app: &HomeAssistantApplet) -> Element<'_, Message> {
     content = content.push(view_header(app, spacing.space_xxs));
     content = content.push(divider::horizontal::default());
 
-    if app.show_settings {
+    if let Some(target) = &app.icon_picker {
+        content = content.push(icon_picker::view_icon_picker(app, target));
+    } else if app.show_settings {
         content = content.push(settings::view_settings(app));
     } else {
         content = content.push(view_main_body(app, spacing.space_xxs, spacing.space_xs));
@@ -48,24 +50,38 @@ fn view_header(app: &HomeAssistantApplet, gap: u16) -> Element<'_, Message> {
 
     let mut actions = Row::new().spacing(gap).align_y(Alignment::Center);
 
-    if !app.show_settings && !app.config.panel_entities.is_empty() {
-        let collapse_icon = if app.config.panel_buttons_collapsed {
-            "pan-end-symbolic"
-        } else {
-            "pan-start-symbolic"
-        };
+    if app.icon_picker.is_some() {
         actions = actions.push(
-            button::icon(icon::from_name(collapse_icon).size(16))
-                .on_press(Message::TogglePanelButtonsCollapsed),
+            button::icon(icon::from_name("go-previous-symbolic").size(16))
+                .on_press(Message::CloseIconPicker),
         );
-    }
-
-    if !app.show_settings && app.is_configured() {
-        let mut refresh_btn = button::icon(icon::from_name("view-refresh-symbolic").size(16));
-        if !app.is_loading {
-            refresh_btn = refresh_btn.on_press(Message::RefreshStates);
+    } else {
+        if !app.show_settings && !app.config.panel_entities.is_empty() {
+            let collapse_icon = if app.config.panel_buttons_collapsed {
+                "pan-end-symbolic"
+            } else {
+                "pan-start-symbolic"
+            };
+            actions = actions.push(
+                button::icon(icon::from_name(collapse_icon).size(16))
+                    .on_press(Message::TogglePanelButtonsCollapsed),
+            );
         }
-        actions = actions.push(refresh_btn);
+
+        if !app.show_settings {
+            actions = actions.push(
+                button::icon(icon::from_name("applications-graphics-symbolic").size(16))
+                    .on_press(Message::OpenIconPicker(IconPickerTarget::MainApplet)),
+            );
+        }
+
+        if !app.show_settings && app.is_configured() {
+            let mut refresh_btn = button::icon(icon::from_name("view-refresh-symbolic").size(16));
+            if !app.is_loading {
+                refresh_btn = refresh_btn.on_press(Message::RefreshStates);
+            }
+            actions = actions.push(refresh_btn);
+        }
     }
 
     let settings_icon = if app.show_settings {
@@ -226,7 +242,19 @@ fn view_entity_row<'a>(
             .into()
     });
 
-    let domain_icon = icon::from_name(domain.icon_name(&entity.state)).size(16);
+    let entity_icon_name = app.resolved_entity_icon(entity);
+    let icon_picker_target = IconPickerTarget::Entity {
+        entity_id: entity.entity_id.clone(),
+        friendly_name: entity.friendly_name().to_owned(),
+    };
+
+    let domain_icon: Element<'a, Message> = if app.config.click_row_to_trigger {
+        icon::from_name(entity_icon_name).size(16).into()
+    } else {
+        button::icon(icon::from_name(entity_icon_name).size(16))
+            .on_press(Message::OpenIconPicker(icon_picker_target.clone()))
+            .into()
+    };
 
     let subtitle = if unavailable {
         fl!("entity-unavailable")
@@ -248,18 +276,20 @@ fn view_entity_row<'a>(
             .push(domain_icon)
             .push(info_col);
 
+        let mut area =
+            mouse_area(inner).on_right_press(Message::OpenIconPicker(icon_picker_target));
+
         if app.config.click_row_to_trigger
             && !unavailable
             && !is_pending
             && let Some(action) = quick_action_for_entity(entity)
         {
-            mouse_area(inner)
+            area = area
                 .on_press(Message::TriggerAction(action))
-                .interaction(mouse::Interaction::Pointer)
-                .into()
-        } else {
-            inner.into()
+                .interaction(mouse::Interaction::Pointer);
         }
+
+        area.into()
     };
 
     let control = view_entity_control(app, entity, &domain, is_pending || unavailable, gap);
