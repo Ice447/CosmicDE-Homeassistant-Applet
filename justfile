@@ -59,5 +59,5 @@ uninstall:
 
 # Build an RPM package using cargo-generate-rpm (outputs to target/generate-rpm/)
 rpm: build-release
-    @command -v cargo-generate-rpm >/dev/null 2>&1 || { echo "cargo-generate-rpm not found. Install it with: cargo install cargo-generate-rpm"; exit 1; }
-    cargo generate-rpm
+    @PATH="{{env('HOME') / '.cargo' / 'bin'}}:$PATH"; command -v cargo-generate-rpm >/dev/null 2>&1 || { echo "cargo-generate-rpm not found. Install it with: cargo install cargo-generate-rpm"; exit 1; }
+    PATH="{{env('HOME') / '.cargo' / 'bin'}}:$PATH" cargo generate-rpm
