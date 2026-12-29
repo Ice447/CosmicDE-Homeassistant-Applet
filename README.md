@@ -55,6 +55,24 @@ Nach `just install` das Applet in **COSMIC Einstellungen → Desktop → Panel �
 just uninstall
 ```
 
+## RPM-Paket bauen & installieren (Fedora)
+
+Für die dauerhafte, von `dnf` verwaltete System-Installation liegt eine Fedora-RPM-Spec-Datei unter `packaging/cosmic-applet-homeassistant.spec`. `just rpm` erstellt Source- und Vendor-Tarballs (für Offline-Builds) aus dem aktuellen Git-Commit und baut sowohl `.rpm` als auch `.src.rpm`:
+
+```bash
+# Einmalig rpm-build installieren
+sudo dnf install rpm-build
+
+# RPM und SRPM bauen (Ausgabe unter target/rpm/)
+just rpm
+
+# Paket installieren
+sudo dnf install target/rpm/RPMS/$(uname -m)/cosmic-applet-homeassistant-*.rpm
+
+# Paket wieder entfernen
+sudo dnf remove cosmic-applet-homeassistant
+```
+
 ## Konfiguration & Dateien
 
 - `cosmic-config` (URL, Favoriten, aktiver Filter, Intervall, TLS-Option):

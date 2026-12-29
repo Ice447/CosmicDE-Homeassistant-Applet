@@ -6,6 +6,10 @@
   <name>Home Assistant</name>
   <summary>Control Home Assistant entities from the COSMIC panel</summary>
   <summary xml:lang="de">Home-Assistant-Entitäten direkt im COSMIC-Panel steuern</summary>
+  <developer id="io.github.ice">
+    <name>Ice447</name>
+  </developer>
+  <url type="homepage">https://github.com/Ice447/cosmic-applet-homeassistant</url>
   <description>
     <p>
       A native panel applet for the COSMIC desktop environment that lets you browse,
@@ -21,5 +25,8 @@
   <provides>
     <id>com.system76.CosmicApplet</id>
   </provides>
+  <releases>
+    <release version="0.1.0" date="2026-12-29" />
+  </releases>
   <content_rating type="oars-1.1" />
 </component>
