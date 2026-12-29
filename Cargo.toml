@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "Native COSMIC panel applet to monitor and control Home Assistant entities"
+homepage = "https://github.com/Ice447/cosmic-applet-homeassistant"
 keywords = ["cosmic", "applet", "home-assistant", "smarthome", "wayland"]
 categories = ["gui", "network-programming"]
 
@@ -36,3 +37,45 @@ url = "2"
 opt-level = "s"
 lto = "thin"
 strip = true
+
+[package.metadata.generate-rpm]
+auto-req = "builtin"
+
+[package.metadata.generate-rpm.requires]
+hicolor-icon-theme = "*"
+
+[[package.metadata.generate-rpm.assets]]
+source = "target/release/cosmic-applet-homeassistant"
+dest = "/usr/bin/cosmic-applet-homeassistant"
+mode = "0755"
+
+[[package.metadata.generate-rpm.assets]]
+source = "resources/io.github.ice.CosmicAppletHomeAssistant.desktop"
+dest = "/usr/share/applications/io.github.ice.CosmicAppletHomeAssistant.desktop"
+mode = "0644"
+
+[[package.metadata.generate-rpm.assets]]
+source = "resources/io.github.ice.CosmicAppletHomeAssistant.metainfo.xml"
+dest = "/usr/share/metainfo/io.github.ice.CosmicAppletHomeAssistant.metainfo.xml"
+mode = "0644"
+
+[[package.metadata.generate-rpm.assets]]
+source = "resources/icons/io.github.ice.CosmicAppletHomeAssistant.svg"
+dest = "/usr/share/icons/hicolor/scalable/apps/io.github.ice.CosmicAppletHomeAssistant.svg"
+mode = "0644"
+
+[[package.metadata.generate-rpm.assets]]
+source = "resources/icons/io.github.ice.CosmicAppletHomeAssistant-symbolic.svg"
+dest = "/usr/share/icons/hicolor/symbolic/apps/io.github.ice.CosmicAppletHomeAssistant-symbolic.svg"
+mode = "0644"
+
+[[package.metadata.generate-rpm.assets]]
+source = "LICENSE"
+dest = "/usr/share/licenses/cosmic-applet-homeassistant/LICENSE"
+mode = "0644"
+
+[[package.metadata.generate-rpm.assets]]
+source = "README.md"
+dest = "/usr/share/doc/cosmic-applet-homeassistant/README.md"
+doc = true
+mode = "0644"

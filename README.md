@@ -57,19 +57,19 @@ just uninstall
 
 ## RPM-Paket bauen & installieren (Fedora)
 
-Für die dauerhafte, von `dnf` verwaltete System-Installation liegt eine Fedora-RPM-Spec-Datei unter `packaging/cosmic-applet-homeassistant.spec`. `just rpm` erstellt Source- und Vendor-Tarballs (für Offline-Builds) aus dem aktuellen Git-Commit und baut sowohl `.rpm` als auch `.src.rpm`:
+Für eine saubere, von `dnf` verwaltete Installation (inkl. automatischer Abhängigkeitsauflösung per `ldd` und rückstandsloser Deinstallation) ist `cargo-generate-rpm` in `Cargo.toml` unter `[package.metadata.generate-rpm]` konfiguriert:
 
 ```bash
-# Einmalig rpm-build installieren
-sudo dnf install rpm-build
+# Einmalig cargo-generate-rpm installieren
+cargo install cargo-generate-rpm
 
-# RPM und SRPM bauen (Ausgabe unter target/rpm/)
+# Release-Binary und RPM bauen (Ausgabe unter target/generate-rpm/)
 just rpm
 
 # Paket installieren
-sudo dnf install target/rpm/RPMS/$(uname -m)/cosmic-applet-homeassistant-*.rpm
+sudo dnf install target/generate-rpm/cosmic-applet-homeassistant-*.rpm
 
-# Paket wieder entfernen
+# Paket wieder sauber entfernen
 sudo dnf remove cosmic-applet-homeassistant
 ```
 
