@@ -2,9 +2,12 @@ use cosmic::Element;
 use cosmic::applet::padded_control;
 use cosmic::iced::{Alignment, Length};
 use cosmic::theme;
-use cosmic::widget::{Column, Row, button, divider, text, text_input, toggler};
+use cosmic::widget::{
+    Column, Row, button, container, divider, flex_row, scrollable, text, text_input, toggler,
+};
 
 use crate::app::{HomeAssistantApplet, Message};
+use crate::config::PrimaryClickAction;
 use crate::fl;
 
 pub fn view_settings(app: &HomeAssistantApplet) -> Element<'_, Message> {
@@ -55,6 +58,101 @@ pub fn view_settings(app: &HomeAssistantApplet) -> Element<'_, Message> {
         )
         .push(toggler(app.draft_accept_invalid_certs).on_toggle(Message::DraftAcceptInvalidCerts));
 
+    let primary_click_buttons: Vec<Element<'_, Message>> = PrimaryClickAction::ALL
+        .into_iter()
+        .map(|action| {
+            let label = match action {
+                PrimaryClickAction::OpenPopup => fl!("settings-primary-click-popup"),
+                PrimaryClickAction::ShortcutEntity => fl!("settings-primary-click-shortcut"),
+                PrimaryClickAction::TogglePanelButtons => fl!("settings-primary-click-collapse"),
+            };
+            let btn = if app.draft_primary_click_action == action {
+                button::suggested(label)
+            } else {
+                button::standard(label)
+            };
+            btn.on_press(Message::DraftPrimaryClickAction(action))
+                .into()
+        })
+        .collect();
+
+    let mut behavior_col = Column::new()
+        .spacing(spacing.space_xs)
+        .width(Length::Fill)
+        .push(text::heading(fl!("settings-behavior-title")))
+        .push(text::caption_heading(fl!("settings-primary-click-label")))
+        .push(
+            flex_row(primary_click_buttons)
+                .column_spacing(spacing.space_xxs)
+                .row_spacing(spacing.space_xxs),
+        )
+        .push(text::caption(fl!("settings-primary-click-hint")));
+
+    if app.draft_primary_click_action == PrimaryClickAction::ShortcutEntity {
+        let mut shortcut_col = Column::new()
+            .spacing(spacing.space_xxxs)
+            .push(text::caption_heading(fl!("settings-shortcut-entity-label")))
+            .push(
+                text_input(
+                    fl!("settings-shortcut-entity-placeholder"),
+                    &app.draft_left_click_entity,
+                )
+                .on_input(Message::DraftLeftClickEntity)
+                .width(Length::Fill),
+            );
+
+        let mut seen = Vec::new();
+        let quick_picks: Vec<Element<'_, Message>> = app
+            .config
+            .favorites
+            .iter()
+            .chain(app.config.panel_entities.iter())
+            .filter(|id| {
+                if seen.contains(id) {
+                    false
+                } else {
+                    seen.push(*id);
+                    true
+                }
+            })
+            .take(6)
+            .map(|id| {
+                let name = app
+                    .entities
+                    .iter()
+                    .find(|e| e.entity_id == *id)
+                    .map(|e| e.friendly_name().to_owned())
+                    .unwrap_or_else(|| id.clone());
+                button::standard(name)
+                    .on_press(Message::DraftLeftClickEntity(id.clone()))
+                    .into()
+            })
+            .collect();
+
+        if !quick_picks.is_empty() {
+            shortcut_col = shortcut_col.push(
+                flex_row(quick_picks)
+                    .column_spacing(spacing.space_xxs)
+                    .row_spacing(spacing.space_xxs),
+            );
+        }
+
+        behavior_col = behavior_col.push(shortcut_col);
+    }
+
+    let click_row_toggle = Row::new()
+        .spacing(spacing.space_xs)
+        .align_y(Alignment::Center)
+        .push(
+            Column::new()
+                .spacing(0)
+                .width(Length::Fill)
+                .push(text::body(fl!("settings-click-row-label")))
+                .push(text::caption(fl!("settings-click-row-hint"))),
+        )
+        .push(toggler(app.draft_click_row_to_trigger).on_toggle(Message::DraftClickRowToTrigger));
+    behavior_col = behavior_col.push(click_row_toggle);
+
     let mut form = Column::new()
         .spacing(spacing.space_s)
         .width(Length::Fill)
@@ -62,7 +160,9 @@ pub fn view_settings(app: &HomeAssistantApplet) -> Element<'_, Message> {
         .push(url_field)
         .push(token_field)
         .push(refresh_field)
-        .push(certs_row);
+        .push(certs_row)
+        .push(divider::horizontal::light())
+        .push(behavior_col);
 
     if let Some(feedback) = &app.settings_feedback {
         let msg = match feedback {
@@ -92,5 +192,8 @@ pub fn view_settings(app: &HomeAssistantApplet) -> Element<'_, Message> {
 
     form = form.push(buttons);
 
-    padded_control(form).into()
+    container(scrollable(padded_control(form)).height(Length::Shrink))
+        .max_height(520.0)
+        .width(Length::Fill)
+        .into()
 }

@@ -122,7 +122,6 @@ impl HaClient {
             .map_err(|err| HaError::Parse(err.to_string()))
     }
 
-    #[allow(dead_code)]
     pub async fn fetch_state(&self, entity_id: &str) -> Result<EntityState, HaError> {
         let url = format!("{}/api/states/{entity_id}", self.base_url);
         let resp = self

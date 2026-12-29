@@ -1,21 +1,27 @@
 use std::collections::{HashMap, HashSet};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use cosmic::Element;
 use cosmic::app::{Core, Task};
 use cosmic::cosmic_config::Config;
 use cosmic::iced::window::Id;
 use cosmic::iced::{Rectangle, Subscription, time};
 use cosmic::surface::action::{app_popup, destroy_popup};
-use cosmic::widget::icon;
+use cosmic::widget::{icon, mouse_area};
+use cosmic::{Element, applet};
 
-use crate::config::{self, AppConfig, EntityFilter, MAX_REFRESH_SECS, MIN_REFRESH_SECS};
+use crate::config::{
+    self, AppConfig, EntityFilter, MAX_REFRESH_SECS, MIN_REFRESH_SECS, PrimaryClickAction,
+};
 use crate::fl;
-use crate::ha::{EntityAction, EntityState, HaClient, normalize_base_url};
+use crate::ha::{
+    EntityAction, EntityDomain, EntityState, HaClient, normalize_base_url, quick_action_for_entity,
+};
 use crate::ui;
 
 const SYMBOLIC_ICON: &[u8] =
     include_bytes!("../resources/icons/io.github.ice.CosmicAppletHomeAssistant-symbolic.svg");
+const MUTATION_GRACE_PERIOD: Duration = Duration::from_secs(3);
+const CONFIRM_DELAY: Duration = Duration::from_millis(800);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConnectionStatus {
@@ -34,6 +40,8 @@ pub struct HomeAssistantApplet {
     pub entities: Vec<EntityState>,
     pub status: ConnectionStatus,
     pub is_loading: bool,
+    pub state_epoch: u64,
+    pub recent_mutations: HashMap<String, (Instant, String)>,
     pub pending_entities: HashSet<String>,
     pub brightness_drafts: HashMap<String, u8>,
     pub search_query: String,
@@ -43,6 +51,9 @@ pub struct HomeAssistantApplet {
     pub draft_token_hidden: bool,
     pub draft_refresh_secs: String,
     pub draft_accept_invalid_certs: bool,
+    pub draft_primary_click_action: PrimaryClickAction,
+    pub draft_left_click_entity: String,
+    pub draft_click_row_to_trigger: bool,
     pub settings_feedback: Option<Result<String, String>>,
     pub is_testing: bool,
 }
@@ -50,10 +61,15 @@ pub struct HomeAssistantApplet {
 #[derive(Clone, Debug)]
 pub enum Message {
     PopupClosed(Id),
+    TogglePopup,
+    MainIconPrimaryClick,
     Surface(cosmic::surface::Action<Message>),
     ConfigChanged(AppConfig),
     RefreshStates,
-    StatesLoaded(Result<Vec<EntityState>, String>),
+    StatesLoaded {
+        epoch: u64,
+        result: Result<Vec<EntityState>, String>,
+    },
     TriggerAction(EntityAction),
     BrightnessSlide {
         entity_id: String,
@@ -62,9 +78,13 @@ pub enum Message {
     BrightnessCommit(String),
     ActionCompleted {
         entity_id: String,
+        epoch: u64,
+        previous_state: Option<String>,
         result: Result<Vec<EntityState>, String>,
     },
     ToggleFavorite(String),
+    TogglePanelEntity(String),
+    TogglePanelButtonsCollapsed,
     SetFilter(EntityFilter),
     SearchChanged(String),
     ToggleSettings,
@@ -73,6 +93,9 @@ pub enum Message {
     ToggleTokenVisibility,
     DraftRefreshChanged(String),
     DraftAcceptInvalidCerts(bool),
+    DraftPrimaryClickAction(PrimaryClickAction),
+    DraftLeftClickEntity(String),
+    DraftClickRowToTrigger(bool),
     SaveAndTestSettings,
     SettingsTestCompleted(Result<Vec<EntityState>, String>),
 }
@@ -91,6 +114,9 @@ impl HomeAssistantApplet {
         self.draft_token = self.token.clone();
         self.draft_refresh_secs = self.config.clamped_refresh_secs().to_string();
         self.draft_accept_invalid_certs = self.config.accept_invalid_certs;
+        self.draft_primary_click_action = self.config.primary_click_action;
+        self.draft_left_click_entity = self.config.left_click_entity.clone();
+        self.draft_click_row_to_trigger = self.config.click_row_to_trigger;
         self.draft_token_hidden = true;
         self.settings_feedback = None;
     }
@@ -134,10 +160,11 @@ impl HomeAssistantApplet {
         if !matches!(self.status, ConnectionStatus::Connected) {
             self.status = ConnectionStatus::Connecting;
         }
+        let epoch = self.state_epoch;
 
         cosmic::task::future(async move {
             let result = client.fetch_states().await.map_err(|err| err.to_string());
-            cosmic::Action::App(Message::StatesLoaded(result))
+            cosmic::Action::App(Message::StatesLoaded { epoch, result })
         })
     }
 
@@ -150,20 +177,100 @@ impl HomeAssistantApplet {
             }
         };
 
+        self.state_epoch = self.state_epoch.wrapping_add(1);
+        let epoch = self.state_epoch;
         let entity_id = action.entity_id().to_owned();
+        let expected_state = action.expected_state().map(str::to_owned);
+
+        let previous_state = self
+            .entities
+            .iter()
+            .find(|entity| entity.entity_id == entity_id)
+            .map(|entity| entity.state.clone());
+
+        if let Some(expected) = &expected_state {
+            self.recent_mutations
+                .insert(entity_id.clone(), (Instant::now(), expected.clone()));
+            if let Some(entity) = self
+                .entities
+                .iter_mut()
+                .find(|entity| entity.entity_id == entity_id)
+            {
+                entity.state = expected.clone();
+                if let EntityAction::SetLightBrightness { brightness_pct, .. } = &action {
+                    let raw =
+                        (f32::from((*brightness_pct).clamp(1, 100)) / 100.0 * 255.0).round() as u8;
+                    entity
+                        .attributes
+                        .insert("brightness".to_owned(), serde_json::json!(raw));
+                }
+            }
+        }
+
         self.pending_entities.insert(entity_id.clone());
 
         cosmic::task::future(async move {
-            let result = client
-                .call_service(&action)
-                .await
-                .map_err(|err| err.to_string());
-            cosmic::Action::App(Message::ActionCompleted { entity_id, result })
+            let result = match client.call_service(&action).await {
+                Ok(mut updated) => {
+                    let needs_confirm = if let Some(expected) = &expected_state {
+                        updated
+                            .iter()
+                            .find(|s| s.entity_id == entity_id)
+                            .is_none_or(|s| s.state != *expected)
+                    } else {
+                        updated.is_empty()
+                    };
+
+                    if needs_confirm {
+                        tokio::time::sleep(CONFIRM_DELAY).await;
+                        if let Ok(fresh) = client.fetch_state(&entity_id).await {
+                            updated.retain(|s| s.entity_id != entity_id);
+                            updated.push(fresh);
+                        }
+                    }
+
+                    Ok(updated)
+                }
+                Err(err) => Err(err.to_string()),
+            };
+
+            cosmic::Action::App(Message::ActionCompleted {
+                entity_id,
+                epoch,
+                previous_state,
+                result,
+            })
         })
+    }
+
+    fn apply_polled_states(&mut self, polled: Vec<EntityState>) {
+        let now = Instant::now();
+        self.recent_mutations
+            .retain(|_, (ts, _)| now.saturating_duration_since(*ts) < MUTATION_GRACE_PERIOD);
+
+        let mut merged = polled;
+        for entity in &mut merged {
+            if let Some((_, expected)) = self.recent_mutations.get(&entity.entity_id) {
+                if entity.state == *expected {
+                    self.recent_mutations.remove(&entity.entity_id);
+                } else {
+                    // Keep the optimistic state while HA propagates the change.
+                    entity.state = expected.clone();
+                }
+            }
+        }
+
+        self.entities = merged;
     }
 
     fn merge_updated_states(&mut self, updated: Vec<EntityState>) {
         for new_state in updated {
+            if let Some((_, expected)) = self.recent_mutations.get(&new_state.entity_id)
+                && new_state.state == *expected
+            {
+                self.recent_mutations.remove(&new_state.entity_id);
+            }
+
             if let Some(existing) = self
                 .entities
                 .iter_mut()
@@ -176,13 +283,94 @@ impl HomeAssistantApplet {
         }
     }
 
+    fn toggle_popup_action(
+        have_popup: Option<Id>,
+        anchor_rect: Option<Rectangle>,
+    ) -> cosmic::surface::Action<Message> {
+        if let Some(id) = have_popup {
+            destroy_popup(id)
+        } else {
+            app_popup::<HomeAssistantApplet>(
+                |_| Default::default(),
+                move |state: &mut HomeAssistantApplet| {
+                    let new_id = Id::unique();
+                    state.popup = Some(new_id);
+                    let mut popup_settings = state.core.applet.get_popup_settings(
+                        state.core.main_window_id().unwrap(),
+                        new_id,
+                        None,
+                        None,
+                        None,
+                    );
+
+                    if let Some(rect) = anchor_rect {
+                        popup_settings.positioner.anchor_rect = Rectangle {
+                            x: rect.x as i32,
+                            y: rect.y as i32,
+                            width: rect.width as i32,
+                            height: rect.height as i32,
+                        };
+                    }
+
+                    popup_settings
+                },
+                Some(Box::new(|state: &HomeAssistantApplet| {
+                    state.view_popup().map(cosmic::Action::App)
+                })),
+            )
+        }
+    }
+
     fn tooltip_text(&self) -> String {
-        match &self.status {
+        let base = match &self.status {
             ConnectionStatus::Unconfigured => fl!("tooltip-unconfigured"),
             ConnectionStatus::Connecting => fl!("tooltip-connecting"),
-            ConnectionStatus::Connected => fl!("tooltip-connected", count = self.entities.len()),
+            ConnectionStatus::Connected => fl!("tooltip-connected"),
             ConnectionStatus::Error(_) => fl!("tooltip-error"),
+        };
+
+        if self.config.primary_click_action == PrimaryClickAction::OpenPopup {
+            base
+        } else {
+            format!("{base} — {}", fl!("tooltip-right-click-menu"))
         }
+    }
+
+    fn view_panel_entity_button(&self, entity_id: &str) -> Element<'_, Message> {
+        let entity = self.entities.iter().find(|e| e.entity_id == entity_id);
+        let (icon_name, tooltip, action) = if let Some(entity) = entity {
+            let icon_name = entity.domain().icon_name(&entity.state);
+            let tooltip = if entity.is_unavailable() {
+                format!("{}: {}", entity.friendly_name(), fl!("entity-unavailable"))
+            } else {
+                format!("{}: {}", entity.friendly_name(), entity.display_state())
+            };
+            let action = (!entity.is_unavailable())
+                .then(|| quick_action_for_entity(entity))
+                .flatten();
+            (icon_name, tooltip, action)
+        } else {
+            (
+                EntityDomain::from_entity_id(entity_id).icon_name("unknown"),
+                entity_id.to_owned(),
+                None,
+            )
+        };
+
+        let mut btn = self.core.applet.icon_button(icon_name);
+        if let Some(action) = action {
+            btn = btn.on_press(Message::TriggerAction(action));
+        }
+
+        let wrapped = mouse_area(btn).on_right_press(Message::TogglePopup);
+
+        Element::from(self.core.applet.applet_tooltip::<Message>(
+            wrapped,
+            tooltip,
+            self.popup.is_some(),
+            Message::Surface,
+            None,
+        ))
     }
 }
 
@@ -214,6 +402,9 @@ impl cosmic::Application for HomeAssistantApplet {
             draft_token_hidden: true,
             draft_refresh_secs: config.clamped_refresh_secs().to_string(),
             draft_accept_invalid_certs: config.accept_invalid_certs,
+            draft_primary_click_action: config.primary_click_action,
+            draft_left_click_entity: config.left_click_entity.clone(),
+            draft_click_row_to_trigger: config.click_row_to_trigger,
             config,
             token,
             entities: Vec::new(),
@@ -223,6 +414,8 @@ impl cosmic::Application for HomeAssistantApplet {
                 ConnectionStatus::Unconfigured
             },
             is_loading: false,
+            state_epoch: 0,
+            recent_mutations: HashMap::new(),
             pending_entities: HashSet::new(),
             brightness_drafts: HashMap::new(),
             search_query: String::new(),
@@ -266,6 +459,37 @@ impl cosmic::Application for HomeAssistantApplet {
                     self.popup = None;
                 }
             }
+            Message::TogglePopup => {
+                return cosmic::task::message(cosmic::Action::Surface(Self::toggle_popup_action(
+                    self.popup, None,
+                )));
+            }
+            Message::MainIconPrimaryClick => match self.config.primary_click_action {
+                PrimaryClickAction::OpenPopup => {
+                    return cosmic::task::message(cosmic::Action::Surface(
+                        Self::toggle_popup_action(self.popup, None),
+                    ));
+                }
+                PrimaryClickAction::TogglePanelButtons => {
+                    self.config.panel_buttons_collapsed = !self.config.panel_buttons_collapsed;
+                    self.save_config();
+                }
+                PrimaryClickAction::ShortcutEntity => {
+                    let target_id = self.config.left_click_entity.trim().to_owned();
+                    if target_id.is_empty() {
+                        return cosmic::task::message(cosmic::Action::Surface(
+                            Self::toggle_popup_action(self.popup, None),
+                        ));
+                    }
+                    if let Some(entity) = self.entities.iter().find(|e| e.entity_id == target_id) {
+                        if let Some(action) = quick_action_for_entity(entity) {
+                            return self.call_action_task(action);
+                        }
+                    } else {
+                        return self.call_action_task(EntityAction::Trigger(target_id));
+                    }
+                }
+            },
             Message::Surface(action) => {
                 return cosmic::task::message(cosmic::Action::Surface(action));
             }
@@ -280,11 +504,14 @@ impl cosmic::Application for HomeAssistantApplet {
             Message::RefreshStates => {
                 return self.fetch_states_task();
             }
-            Message::StatesLoaded(result) => {
+            Message::StatesLoaded { epoch, result } => {
                 self.is_loading = false;
+                if epoch < self.state_epoch {
+                    return Task::none();
+                }
                 match result {
                     Ok(entities) => {
-                        self.entities = entities;
+                        self.apply_polled_states(entities);
                         self.status = ConnectionStatus::Connected;
                     }
                     Err(err) => {
@@ -307,25 +534,49 @@ impl cosmic::Application for HomeAssistantApplet {
                     });
                 }
             }
-            Message::ActionCompleted { entity_id, result } => {
+            Message::ActionCompleted {
+                entity_id,
+                epoch,
+                previous_state,
+                result,
+            } => {
                 self.pending_entities.remove(&entity_id);
                 self.brightness_drafts.remove(&entity_id);
                 match result {
                     Ok(updated) => {
                         self.status = ConnectionStatus::Connected;
-                        if updated.is_empty() {
-                            return self.fetch_states_task();
+                        if epoch == self.state_epoch {
+                            if updated.is_empty() {
+                                return self.fetch_states_task();
+                            }
+                            self.merge_updated_states(updated);
                         }
-                        self.merge_updated_states(updated);
                     }
                     Err(err) => {
                         tracing::warn!("Service call failed for {entity_id}: {err}");
+                        if epoch == self.state_epoch {
+                            self.recent_mutations.remove(&entity_id);
+                            if let Some(prev) = previous_state
+                                && let Some(entity) =
+                                    self.entities.iter_mut().find(|e| e.entity_id == entity_id)
+                            {
+                                entity.state = prev;
+                            }
+                        }
                         self.status = ConnectionStatus::Error(err);
                     }
                 }
             }
             Message::ToggleFavorite(entity_id) => {
                 self.config.toggle_favorite(&entity_id);
+                self.save_config();
+            }
+            Message::TogglePanelEntity(entity_id) => {
+                self.config.toggle_panel_entity(&entity_id);
+                self.save_config();
+            }
+            Message::TogglePanelButtonsCollapsed => {
+                self.config.panel_buttons_collapsed = !self.config.panel_buttons_collapsed;
                 self.save_config();
             }
             Message::SetFilter(filter) => {
@@ -363,6 +614,18 @@ impl cosmic::Application for HomeAssistantApplet {
                 self.draft_accept_invalid_certs = accept;
                 self.settings_feedback = None;
             }
+            Message::DraftPrimaryClickAction(action) => {
+                self.draft_primary_click_action = action;
+                self.settings_feedback = None;
+            }
+            Message::DraftLeftClickEntity(entity_id) => {
+                self.draft_left_click_entity = entity_id;
+                self.settings_feedback = None;
+            }
+            Message::DraftClickRowToTrigger(enabled) => {
+                self.draft_click_row_to_trigger = enabled;
+                self.settings_feedback = None;
+            }
             Message::SaveAndTestSettings => {
                 if self.is_testing {
                     return Task::none();
@@ -391,17 +654,17 @@ impl cosmic::Application for HomeAssistantApplet {
                 };
 
                 let accept_invalid = self.draft_accept_invalid_certs;
-                let client = match HaClient::new(&normalized_url, &trimmed_token, accept_invalid) {
-                    Ok(client) => client,
-                    Err(err) => {
-                        self.settings_feedback = Some(Err(err.to_string()));
-                        return Task::none();
-                    }
-                };
+                let connection_unchanged = self.config.base_url == normalized_url
+                    && self.token == trimmed_token
+                    && self.config.accept_invalid_certs == accept_invalid
+                    && matches!(self.status, ConnectionStatus::Connected);
 
-                self.config.base_url = normalized_url;
+                self.config.base_url = normalized_url.clone();
                 self.config.refresh_interval_secs = refresh_secs;
                 self.config.accept_invalid_certs = accept_invalid;
+                self.config.primary_click_action = self.draft_primary_click_action;
+                self.config.left_click_entity = self.draft_left_click_entity.trim().to_owned();
+                self.config.click_row_to_trigger = self.draft_click_row_to_trigger;
                 self.token = trimmed_token.clone();
                 self.save_config();
 
@@ -410,6 +673,20 @@ impl cosmic::Application for HomeAssistantApplet {
                     self.settings_feedback = Some(Err(err.to_string()));
                     return Task::none();
                 }
+
+                if connection_unchanged {
+                    self.settings_feedback = Some(Ok(fl!("settings-test-ok")));
+                    self.show_settings = false;
+                    return Task::none();
+                }
+
+                let client = match HaClient::new(&normalized_url, &trimmed_token, accept_invalid) {
+                    Ok(client) => client,
+                    Err(err) => {
+                        self.settings_feedback = Some(Err(err.to_string()));
+                        return Task::none();
+                    }
+                };
 
                 self.is_testing = true;
                 self.settings_feedback = None;
@@ -427,10 +704,9 @@ impl cosmic::Application for HomeAssistantApplet {
                 self.is_testing = false;
                 match result {
                     Ok(entities) => {
-                        let count = entities.len();
-                        self.entities = entities;
+                        self.apply_polled_states(entities);
                         self.status = ConnectionStatus::Connected;
-                        self.settings_feedback = Some(Ok(fl!("settings-test-ok", count = count)));
+                        self.settings_feedback = Some(Ok(fl!("settings-test-ok")));
                         self.show_settings = false;
                     }
                     Err(err) => {
@@ -447,50 +723,66 @@ impl cosmic::Application for HomeAssistantApplet {
     fn view(&self) -> Element<'_, Message> {
         let have_popup = self.popup;
         let icon_handle = icon::from_svg_bytes(SYMBOLIC_ICON).symbolic(true);
-        let btn = self
-            .core
-            .applet
-            .icon_button_from_handle(icon_handle)
-            .on_press_with_rectangle(move |offset, bounds| {
-                if let Some(id) = have_popup {
-                    Message::Surface(destroy_popup(id))
-                } else {
-                    Message::Surface(app_popup::<HomeAssistantApplet>(
-                        |_| Default::default(),
-                        move |state: &mut HomeAssistantApplet| {
-                            let new_id = Id::unique();
-                            state.popup = Some(new_id);
-                            let mut popup_settings = state.core.applet.get_popup_settings(
-                                state.core.main_window_id().unwrap(),
-                                new_id,
-                                None,
-                                None,
-                                None,
-                            );
+        let main_btn: Element<'_, Message> =
+            if self.config.primary_click_action == PrimaryClickAction::OpenPopup {
+                self.core
+                    .applet
+                    .icon_button_from_handle(icon_handle)
+                    .on_press_with_rectangle(move |offset, bounds| {
+                        Message::Surface(Self::toggle_popup_action(
+                            have_popup,
+                            Some(Rectangle {
+                                x: bounds.x - offset.x,
+                                y: bounds.y - offset.y,
+                                width: bounds.width,
+                                height: bounds.height,
+                            }),
+                        ))
+                    })
+                    .into()
+            } else {
+                let btn = self
+                    .core
+                    .applet
+                    .icon_button_from_handle(icon_handle)
+                    .on_press(Message::MainIconPrimaryClick);
+                mouse_area(btn)
+                    .on_right_press(Message::TogglePopup)
+                    .on_middle_press(Message::TogglePopup)
+                    .into()
+            };
 
-                            popup_settings.positioner.anchor_rect = Rectangle {
-                                x: (bounds.x - offset.x) as i32,
-                                y: (bounds.y - offset.y) as i32,
-                                width: bounds.width as i32,
-                                height: bounds.height as i32,
-                            };
+        let main_with_tooltip: Element<'_, Message> =
+            Element::from(self.core.applet.applet_tooltip::<Message>(
+                main_btn,
+                self.tooltip_text(),
+                self.popup.is_some(),
+                Message::Surface,
+                None,
+            ));
 
-                            popup_settings
-                        },
-                        Some(Box::new(|state: &HomeAssistantApplet| {
-                            state.view_popup().map(cosmic::Action::App)
-                        })),
-                    ))
-                }
-            });
+        let mut items: Vec<Element<'_, Message>> = vec![main_with_tooltip];
+        if !self.config.panel_buttons_collapsed {
+            for entity_id in &self.config.panel_entities {
+                items.push(self.view_panel_entity_button(entity_id));
+            }
+        }
 
-        Element::from(self.core.applet.applet_tooltip::<Message>(
-            btn,
-            self.tooltip_text(),
-            self.popup.is_some(),
-            Message::Surface,
-            None,
-        ))
+        if items.len() == 1 {
+            return items.pop().unwrap();
+        }
+
+        let bar: Element<'_, Message> = if self.core.applet.is_horizontal() {
+            applet::row::Row::with_children(items)
+                .spacing(self.core.applet.spacing as f32)
+                .into()
+        } else {
+            applet::column::Column::with_children(items)
+                .spacing(self.core.applet.spacing as f32)
+                .into()
+        };
+
+        self.core.applet.autosize_window(bar).into()
     }
 
     fn view_window(&self, _id: Id) -> Element<'_, Message> {

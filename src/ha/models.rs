@@ -80,11 +80,23 @@ impl EntityDomain {
 
     pub fn icon_name(&self, state: &str) -> &'static str {
         match self {
-            Self::Light => "display-brightness-symbolic",
+            Self::Light => {
+                if state == "on" {
+                    "display-brightness-high-symbolic"
+                } else {
+                    "display-brightness-off-symbolic"
+                }
+            }
             Self::Switch | Self::InputBoolean => "system-shutdown-symbolic",
             Self::Fan => "weather-windy-symbolic",
             Self::Climate => "weather-clear-symbolic",
-            Self::Cover => "view-dual-symbolic",
+            Self::Cover => {
+                if matches!(state, "open" | "opening") {
+                    "go-up-symbolic"
+                } else {
+                    "go-down-symbolic"
+                }
+            }
             Self::Lock => {
                 if state == "unlocked" {
                     "changes-allow-symbolic"
@@ -267,7 +279,10 @@ impl EntityState {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum EntityAction {
-    Toggle(String),
+    SetPower {
+        entity_id: String,
+        turn_on: bool,
+    },
     SetLightBrightness {
         entity_id: String,
         brightness_pct: u8,
@@ -290,7 +305,7 @@ pub enum EntityAction {
 impl EntityAction {
     pub fn entity_id(&self) -> &str {
         match self {
-            Self::Toggle(id)
+            Self::SetPower { entity_id: id, .. }
             | Self::SetLightBrightness { entity_id: id, .. }
             | Self::Trigger(id)
             | Self::CoverOpen(id)
@@ -301,21 +316,79 @@ impl EntityAction {
             | Self::MediaPlayPause(id) => id,
         }
     }
+
+    /// Expected resulting HA state string for optimistic UI updates.
+    pub fn expected_state(&self) -> Option<&'static str> {
+        match self {
+            Self::SetPower { turn_on: true, .. } | Self::SetLightBrightness { .. } => Some("on"),
+            Self::SetPower { turn_on: false, .. } => Some("off"),
+            Self::LockToggle {
+                currently_locked: true,
+                ..
+            } => Some("unlocked"),
+            Self::LockToggle {
+                currently_locked: false,
+                ..
+            } => Some("locked"),
+            Self::Trigger(_)
+            | Self::CoverOpen(_)
+            | Self::CoverStop(_)
+            | Self::CoverClose(_)
+            | Self::ClimateStepTemp { .. }
+            | Self::MediaPlayPause(_) => None,
+        }
+    }
+}
+
+/// Returns the default one-click action for an entity (used for dynamic panel buttons,
+/// main icon shortcuts, and optional row left-click triggering).
+pub fn quick_action_for_entity(entity: &EntityState) -> Option<EntityAction> {
+    let entity_id = entity.entity_id.clone();
+    match entity.domain() {
+        EntityDomain::Light
+        | EntityDomain::Switch
+        | EntityDomain::InputBoolean
+        | EntityDomain::Fan
+        | EntityDomain::Automation => Some(EntityAction::SetPower {
+            entity_id,
+            turn_on: !entity.is_on(),
+        }),
+        EntityDomain::Climate => Some(EntityAction::SetPower {
+            entity_id,
+            turn_on: entity.state == "off",
+        }),
+        EntityDomain::Scene | EntityDomain::Script | EntityDomain::Button => {
+            Some(EntityAction::Trigger(entity_id))
+        }
+        EntityDomain::Cover => Some(if entity.is_on() {
+            EntityAction::CoverClose(entity_id)
+        } else {
+            EntityAction::CoverOpen(entity_id)
+        }),
+        EntityDomain::Lock => Some(EntityAction::LockToggle {
+            entity_id,
+            currently_locked: entity.state == "locked",
+        }),
+        EntityDomain::MediaPlayer => Some(EntityAction::MediaPlayPause(entity_id)),
+        EntityDomain::Sensor | EntityDomain::BinarySensor | EntityDomain::Other(_) => None,
+    }
 }
 
 /// Maps an [`EntityAction`] to `(domain, service, json_payload)` for Home Assistant's REST API.
 pub fn build_service_call(action: &EntityAction) -> (&'static str, &'static str, Value) {
     match action {
-        EntityAction::Toggle(entity_id) => {
+        EntityAction::SetPower { entity_id, turn_on } => {
             let domain = match EntityDomain::from_entity_id(entity_id) {
                 EntityDomain::Light => "light",
                 EntityDomain::Switch => "switch",
                 EntityDomain::InputBoolean => "input_boolean",
                 EntityDomain::Fan => "fan",
                 EntityDomain::Automation => "automation",
+                EntityDomain::Climate => "climate",
                 _ => "homeassistant",
             };
-            (domain, "toggle", json!({ "entity_id": entity_id }))
+            let service = if *turn_on { "turn_on" } else { "turn_off" };
+            (domain, service, json!({ "entity_id": entity_id }))
         }
         EntityAction::SetLightBrightness {
             entity_id,
@@ -514,12 +587,29 @@ mod tests {
     #[test]
     fn build_service_calls_match_home_assistant_api() {
         assert_eq!(
-            build_service_call(&EntityAction::Toggle("light.desk".to_owned())),
-            ("light", "toggle", json!({ "entity_id": "light.desk" }))
+            build_service_call(&EntityAction::SetPower {
+                entity_id: "light.desk".to_owned(),
+                turn_on: true,
+            }),
+            ("light", "turn_on", json!({ "entity_id": "light.desk" }))
         );
         assert_eq!(
-            build_service_call(&EntityAction::Toggle("switch.fan".to_owned())),
-            ("switch", "toggle", json!({ "entity_id": "switch.fan" }))
+            build_service_call(&EntityAction::SetPower {
+                entity_id: "switch.fan".to_owned(),
+                turn_on: false,
+            }),
+            ("switch", "turn_off", json!({ "entity_id": "switch.fan" }))
+        );
+        assert_eq!(
+            build_service_call(&EntityAction::SetPower {
+                entity_id: "climate.living".to_owned(),
+                turn_on: true,
+            }),
+            (
+                "climate",
+                "turn_on",
+                json!({ "entity_id": "climate.living" })
+            )
         );
         assert_eq!(
             build_service_call(&EntityAction::SetLightBrightness {
@@ -589,6 +679,44 @@ mod tests {
                 "media_play_pause",
                 json!({ "entity_id": "media_player.tv" })
             )
+        );
+    }
+
+    #[test]
+    fn quick_action_maps_domains_cleanly() {
+        let light_on = sample_entity("light.desk", "on", json!({}));
+        assert_eq!(
+            quick_action_for_entity(&light_on),
+            Some(EntityAction::SetPower {
+                entity_id: "light.desk".to_owned(),
+                turn_on: false,
+            })
+        );
+        assert_eq!(
+            quick_action_for_entity(&sample_entity("light.desk", "off", json!({}))),
+            Some(EntityAction::SetPower {
+                entity_id: "light.desk".to_owned(),
+                turn_on: true,
+            })
+        );
+        assert_eq!(
+            quick_action_for_entity(&sample_entity("scene.evening", "scening", json!({}))),
+            Some(EntityAction::Trigger("scene.evening".to_owned()))
+        );
+        assert_eq!(
+            quick_action_for_entity(&sample_entity("cover.blind", "open", json!({}))),
+            Some(EntityAction::CoverClose("cover.blind".to_owned()))
+        );
+        assert_eq!(
+            quick_action_for_entity(&sample_entity("lock.door", "locked", json!({}))),
+            Some(EntityAction::LockToggle {
+                entity_id: "lock.door".to_owned(),
+                currently_locked: true,
+            })
+        );
+        assert_eq!(
+            quick_action_for_entity(&sample_entity("sensor.temp", "21.0", json!({}))),
+            None
         );
     }
 

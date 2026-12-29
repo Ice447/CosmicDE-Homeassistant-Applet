@@ -1,12 +1,13 @@
 app-title = Home Assistant
 tooltip-unconfigured = Home Assistant (not configured)
 tooltip-connecting = Home Assistant (connecting...)
-tooltip-connected = Home Assistant ({ $count } entities)
+tooltip-connected = Home Assistant
 tooltip-error = Home Assistant (error)
+tooltip-right-click-menu = Right-click to open menu
 
 status-unconfigured = Not configured
 status-connecting = Connecting…
-status-connected = { $count } entities
+status-connected = Connected
 status-error = Connection error
 
 action-refresh = Refresh
@@ -45,8 +46,22 @@ entity-close = Close
 entity-play-pause = Play/Pause
 entity-favorite-add = Add to favorites
 entity-favorite-remove = Remove from favorites
+entity-panel-pin = Pin button to panel
+entity-panel-unpin = Remove button from panel
+panel-buttons-collapse = Collapse panel buttons
+panel-buttons-expand = Expand panel buttons
 
 settings-title = Connection Settings
+settings-behavior-title = Panel & Click Behavior
+settings-primary-click-label = Left-click on main icon
+settings-primary-click-popup = Open menu
+settings-primary-click-shortcut = Trigger entity
+settings-primary-click-collapse = Collapse buttons
+settings-primary-click-hint = When left-click is customized, right-click or middle-click opens the menu.
+settings-shortcut-entity-label = Shortcut entity ID
+settings-shortcut-entity-placeholder = e.g. light.desk or scene.evening
+settings-click-row-label = Left-click on entity triggers it
+settings-click-row-hint = Clicking an entity's icon or name toggles or runs its default action.
 settings-url-label = Server URL
 settings-url-placeholder = http://homeassistant.local:8123
 settings-token-label = Long-Lived Access Token
@@ -56,7 +71,7 @@ settings-refresh-label = Refresh interval (seconds)
 settings-refresh-placeholder = 30
 settings-invalid-certs-label = Allow self-signed TLS certificates
 settings-invalid-certs-hint = Only enable for trusted local HTTPS instances.
-settings-test-ok = Connected — loaded { $count } entities.
+settings-test-ok = Connected.
 settings-err-url = Please enter a valid http:// or https:// URL.
 settings-err-token = Please enter a Long-Lived Access Token.
 settings-err-refresh = Refresh interval must be a number between 5 and 3600.

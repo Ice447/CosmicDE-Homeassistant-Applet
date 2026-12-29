@@ -37,11 +37,32 @@ impl EntityFilter {
     ];
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PrimaryClickAction {
+    #[default]
+    OpenPopup,
+    ShortcutEntity,
+    TogglePanelButtons,
+}
+
+impl PrimaryClickAction {
+    pub const ALL: [Self; 3] = [
+        Self::OpenPopup,
+        Self::ShortcutEntity,
+        Self::TogglePanelButtons,
+    ];
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, CosmicConfigEntry)]
 #[version = 1]
 pub struct AppConfig {
     pub base_url: String,
     pub favorites: Vec<String>,
+    pub panel_entities: Vec<String>,
+    pub panel_buttons_collapsed: bool,
+    pub primary_click_action: PrimaryClickAction,
+    pub left_click_entity: String,
+    pub click_row_to_trigger: bool,
     pub active_filter: EntityFilter,
     pub refresh_interval_secs: u64,
     pub accept_invalid_certs: bool,
@@ -52,6 +73,11 @@ impl Default for AppConfig {
         Self {
             base_url: String::new(),
             favorites: Vec::new(),
+            panel_entities: Vec::new(),
+            panel_buttons_collapsed: false,
+            primary_click_action: PrimaryClickAction::OpenPopup,
+            left_click_entity: String::new(),
+            click_row_to_trigger: false,
             active_filter: EntityFilter::All,
             refresh_interval_secs: DEFAULT_REFRESH_SECS,
             accept_invalid_certs: false,
@@ -101,6 +127,21 @@ impl AppConfig {
             false
         } else {
             self.favorites.push(entity_id.to_owned());
+            true
+        }
+    }
+
+    pub fn is_panel_entity(&self, entity_id: &str) -> bool {
+        self.panel_entities.iter().any(|id| id == entity_id)
+    }
+
+    /// Toggles `entity_id` as a dynamic panel button. Returns `true` if pinned.
+    pub fn toggle_panel_entity(&mut self, entity_id: &str) -> bool {
+        if let Some(pos) = self.panel_entities.iter().position(|id| id == entity_id) {
+            self.panel_entities.remove(pos);
+            false
+        } else {
+            self.panel_entities.push(entity_id.to_owned());
             true
         }
     }
@@ -177,6 +218,19 @@ mod tests {
 
         assert!(!cfg.toggle_favorite("light.desk"));
         assert!(!cfg.is_favorite("light.desk"));
+    }
+
+    #[test]
+    fn toggle_panel_entity_adds_and_removes() {
+        let mut cfg = AppConfig::default();
+        assert_eq!(cfg.primary_click_action, PrimaryClickAction::OpenPopup);
+        assert!(!cfg.is_panel_entity("scene.movie"));
+
+        assert!(cfg.toggle_panel_entity("scene.movie"));
+        assert!(cfg.is_panel_entity("scene.movie"));
+
+        assert!(!cfg.toggle_panel_entity("scene.movie"));
+        assert!(!cfg.is_panel_entity("scene.movie"));
     }
 
     #[test]

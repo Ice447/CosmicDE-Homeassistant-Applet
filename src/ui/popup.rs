@@ -1,16 +1,18 @@
 use cosmic::Element;
 use cosmic::applet::padded_control;
-use cosmic::iced::{Alignment, Length};
+use cosmic::iced::{Alignment, Length, mouse};
 use cosmic::theme;
 use cosmic::widget::{
-    Column, Row, button, container, divider, flex_row, icon, scrollable, slider, text, text_input,
-    toggler,
+    Column, Row, button, container, divider, flex_row, icon, mouse_area, scrollable, slider, text,
+    text_input, toggler,
 };
 
 use crate::app::{ConnectionStatus, HomeAssistantApplet, Message};
 use crate::config::EntityFilter;
 use crate::fl;
-use crate::ha::{EntityAction, EntityDomain, EntityState, filter_and_sort_entities};
+use crate::ha::{
+    EntityAction, EntityDomain, EntityState, filter_and_sort_entities, quick_action_for_entity,
+};
 use crate::ui::settings;
 
 pub fn view_popup(app: &HomeAssistantApplet) -> Element<'_, Message> {
@@ -34,7 +36,7 @@ fn view_header(app: &HomeAssistantApplet, gap: u16) -> Element<'_, Message> {
     let subtitle = match &app.status {
         ConnectionStatus::Unconfigured => fl!("status-unconfigured"),
         ConnectionStatus::Connecting => fl!("status-connecting"),
-        ConnectionStatus::Connected => fl!("status-connected", count = app.entities.len()),
+        ConnectionStatus::Connected => fl!("status-connected"),
         ConnectionStatus::Error(_) => fl!("status-error"),
     };
 
@@ -45,6 +47,18 @@ fn view_header(app: &HomeAssistantApplet, gap: u16) -> Element<'_, Message> {
         .width(Length::Fill);
 
     let mut actions = Row::new().spacing(gap).align_y(Alignment::Center);
+
+    if !app.show_settings && !app.config.panel_entities.is_empty() {
+        let collapse_icon = if app.config.panel_buttons_collapsed {
+            "pan-end-symbolic"
+        } else {
+            "pan-start-symbolic"
+        };
+        actions = actions.push(
+            button::icon(icon::from_name(collapse_icon).size(16))
+                .on_press(Message::TogglePanelButtonsCollapsed),
+        );
+    }
 
     if !app.show_settings && app.is_configured() {
         let mut refresh_btn = button::icon(icon::from_name("view-refresh-symbolic").size(16));
@@ -189,6 +203,7 @@ fn view_entity_row<'a>(
 ) -> Element<'a, Message> {
     let domain = entity.domain();
     let is_fav = app.config.is_favorite(&entity.entity_id);
+    let is_pinned = app.config.is_panel_entity(&entity.entity_id);
     let is_pending = app.pending_entities.contains(&entity.entity_id);
     let unavailable = entity.is_unavailable();
 
@@ -199,6 +214,17 @@ fn view_entity_row<'a>(
     };
     let fav_btn = button::icon(icon::from_name(fav_icon).size(16))
         .on_press(Message::ToggleFavorite(entity.entity_id.clone()));
+
+    let pin_btn: Option<Element<'a, Message>> = domain.is_controllable().then(|| {
+        let pin_icon = icon::from_name("pin-symbolic").size(14);
+        let btn = if is_pinned {
+            button::icon(pin_icon).selected(true)
+        } else {
+            button::icon(pin_icon)
+        };
+        btn.on_press(Message::TogglePanelEntity(entity.entity_id.clone()))
+            .into()
+    });
 
     let domain_icon = icon::from_name(domain.icon_name(&entity.state)).size(16);
 
@@ -214,15 +240,38 @@ fn view_entity_row<'a>(
         .push(text::body(entity.friendly_name()))
         .push(text::caption(subtitle));
 
+    let clickable_info: Element<'a, Message> = {
+        let inner = Row::new()
+            .spacing(gap)
+            .align_y(Alignment::Center)
+            .width(Length::Fill)
+            .push(domain_icon)
+            .push(info_col);
+
+        if app.config.click_row_to_trigger
+            && !unavailable
+            && !is_pending
+            && let Some(action) = quick_action_for_entity(entity)
+        {
+            mouse_area(inner)
+                .on_press(Message::TriggerAction(action))
+                .interaction(mouse::Interaction::Pointer)
+                .into()
+        } else {
+            inner.into()
+        }
+    };
+
     let control = view_entity_control(app, entity, &domain, is_pending || unavailable, gap);
 
-    let main_row = Row::new()
+    let mut main_row = Row::new()
         .spacing(gap)
         .align_y(Alignment::Center)
-        .push(fav_btn)
-        .push(domain_icon)
-        .push(info_col)
-        .push(control);
+        .push(fav_btn);
+    if let Some(pin) = pin_btn {
+        main_row = main_row.push(pin);
+    }
+    main_row = main_row.push(clickable_info).push(control);
 
     let mut row_col = Column::new().spacing(gap).push(main_row);
 
@@ -277,8 +326,11 @@ fn view_entity_control<'a>(
             let toggle = if disabled {
                 toggler(entity.is_on())
             } else {
-                toggler(entity.is_on()).on_toggle(move |_| {
-                    Message::TriggerAction(EntityAction::Toggle(entity_id.clone()))
+                toggler(entity.is_on()).on_toggle(move |turn_on| {
+                    Message::TriggerAction(EntityAction::SetPower {
+                        entity_id: entity_id.clone(),
+                        turn_on,
+                    })
                 })
             };
             toggle.into()

@@ -896,7 +896,7 @@ dependencies = [
 
 [[package]]
 name = "cosmic-applet-homeassistant"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dirs",
  "i18n-embed",
@@ -907,6 +907,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.27",
+ "tokio",
  "tracing",
  "tracing-subscriber",
  "url",
