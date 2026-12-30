@@ -2,9 +2,9 @@
 name = "cosmic-applet-homeassistant"
 version = "0.3.3"
 edition = "2024"
-license = "GPL-3.0-only"
+license = "GPL-3.0-or-later"
 description = "Native COSMIC panel applet to monitor and control Home Assistant entities"
-repository = "https://github.com/Ice447/cosmic-applet-homeassistant"
+repository = "https://github.com/Ice447/CosmicDE-Homeassistant-Applet"
 keywords = ["cosmic", "applet", "home-assistant", "smarthome", "wayland"]
 categories = ["gui", "network-programming"]
 

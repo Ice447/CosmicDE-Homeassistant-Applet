@@ -1,14 +1,14 @@
 # cosmic-applet-homeassistant
 
-[![Release](https://img.shields.io/github/v/release/Ice447/cosmic-applet-homeassistant?include_prereleases&label=Release&color=007ec6)](https://github.com/Ice447/cosmic-applet-homeassistant/releases)
+[![Release](https://img.shields.io/github/v/release/Ice447/CosmicDE-Homeassistant-Applet?include_prereleases&label=Release&color=007ec6)](https://github.com/Ice447/CosmicDE-Homeassistant-Applet/releases)
 ![COSMIC](https://img.shields.io/badge/COSMIC-Desktop-3ddc84?logo=linux&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-2024-ce422b?logo=rust&logoColor=white)
-[![License](https://img.shields.io/badge/License-GPL--3.0-7f52ff)](LICENSE)
+[![License](https://img.shields.io/badge/License-GPL--3.0%2B-7f52ff)](LICENSE)
 
 A native panel applet for the **COSMIC desktop** (Rust + `libcosmic`) to browse, pin, and control Home Assistant entities directly from the panel.
 
 > [!NOTE]
-> **AI Disclaimer:** This project (code, packaging, and documentation) was created with the assistance of AI. It was tested on Fedora Linux (COSMIC) with Home Assistant and is provided **as-is** without warranty under the GPL-3.0-only license. Please review any configuration changes before applying them.
+> **AI Disclaimer:** This project (code, packaging, and documentation) was created with the assistance of AI. It was tested on Fedora Linux (COSMIC) with Home Assistant and is provided **as-is** without warranty under the GPL-3.0-or-later license. Please review any configuration changes before applying them.
 
 ---
 
@@ -121,17 +121,6 @@ After installing, add **Home Assistant** in **COSMIC Settings → Desktop → Pa
 
 ---
 
-## Notes
-
-- **Configuration (`cosmic-config`):** Stored under `~/.config/cosmic/io.github.ice.CosmicAppletHomeAssistant/v1/` (URL, favorites, pinned panel buttons, click actions, custom icons, filter, refresh interval, TLS setting).
-- **Access token:** Stored separately at `~/.config/cosmic/io.github.ice.CosmicAppletHomeAssistant/token` with owner-only permissions (`0600`). Setting the `HOMEASSISTANT_TOKEN` environment variable overrides the file.
-- **Self-signed HTTPS:** Can be enabled in Settings for trusted local instances only.
-- **Custom icons:** Open the Icon Picker via the graphics icon in the popup header, or right-click any entity row to change its icon directly.
-- **Package removal:** Uninstalling the RPM/DEB removes all system files cleanly (including empty doc/license directories), while leaving your personal configuration under `~/.config/cosmic/` intact.
-- **Development checks:** Run `just check` (`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`) or `just run` for debug logs.
-
----
-
 ## License
 
-Licensed under **GPL-3.0-only**. See [LICENSE](LICENSE) for details.
+Licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE) for details.

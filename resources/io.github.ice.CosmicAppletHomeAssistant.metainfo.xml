@@ -2,14 +2,14 @@
 <component type="desktop-application">
   <id>io.github.ice.CosmicAppletHomeAssistant</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>GPL-3.0-only</project_license>
+  <project_license>GPL-3.0-or-later</project_license>
   <name>Home Assistant</name>
   <summary>Control Home Assistant entities from the COSMIC panel</summary>
   <summary xml:lang="de">Home-Assistant-Entitäten direkt im COSMIC-Panel steuern</summary>
   <developer id="io.github.ice">
     <name>Ice447</name>
   </developer>
-  <url type="homepage">https://github.com/Ice447/cosmic-applet-homeassistant</url>
+  <url type="homepage">https://github.com/Ice447/CosmicDE-Homeassistant-Applet</url>
   <description>
     <p>
       A native panel applet for the COSMIC desktop environment that lets you browse,
