@@ -12,9 +12,9 @@ clean:
 build-debug *args:
     cargo build {{args}}
 
-# Compile release profile
+# Compile release profile (strip local $HOME paths from binary)
 build-release *args:
-    cargo build --release {{args}}
+    RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build" cargo build --release {{args}}
 
 # Run formatting, clippy (warnings as errors), and unit tests
 check:
