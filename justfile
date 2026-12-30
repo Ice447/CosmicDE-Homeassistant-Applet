@@ -35,6 +35,11 @@ rpm: build-release
     @PATH="{{cargo-bin}}:$PATH"; command -v cargo-generate-rpm >/dev/null 2>&1 || { echo "cargo-generate-rpm not found. Install it with: cargo install cargo-generate-rpm"; exit 1; }
     PATH="{{cargo-bin}}:$PATH" cargo generate-rpm
 
+# Build a DEB package using cargo-deb
+build-deb: build-release
+    @PATH="{{cargo-bin}}:$PATH"; command -v cargo-deb >/dev/null 2>&1 || { echo "cargo-deb not found. Install it with: cargo install cargo-deb"; exit 1; }
+    PATH="{{cargo-bin}}:$PATH" cargo deb
+
 # Build and install the RPM package via dnf
 install-rpm: rpm
     sudo dnf install target/generate-rpm/{{name}}-*.rpm
